@@ -1,0 +1,1070 @@
+openapi: 3.0.3
+info:
+  title: AI 업무 비서 API (프로젝트명 미정)
+  version: 0.1.0
+  description: |
+    BE와 FE의 단일 접점. 변경은 사용자 승인 후 CTL만 한다.
+
+    변경 이력 (버전 올릴 때 한 줄씩 추가)
+    - 0.1.0 (2026-11-27): 초안. PRD 6장 + F10(일정관리·캘린더) 기준.
+
+    공통 규칙
+    - JSON, UTF-8, 날짜시간은 ISO-8601 문자열 (날짜만이면 YYYY-MM-DD)
+    - 목록 응답은 { items, total }
+    - 오류 응답은 { code, message, detail }
+    - 비동기 처리(파이프라인, 에이전트 실행)는 id를 즉시 돌려주고 상태 조회로 확인
+    - AI가 만든 모든 객체는 evidence(원문 근거)와 sourceDocumentId를 가진다
+    - 외부 발송(메일 등)과 일정 초대 발송 API는 존재하지 않는다
+servers:
+  - url: http://localhost:8080
+    description: 로컬 개발 (CORS는 React 개발 서버만 허용)
+tags:
+  - name: health
+  - name: input
+  - name: receipts
+  - name: approvals
+  - name: memory
+  - name: agent
+  - name: alerts
+  - name: style
+  - name: schedule
+  - name: settings
+paths:
+  /api/health:
+    get:
+      tags: [health]
+      summary: 헬스체크
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, example: UP }
+
+  # ---------------- 입력 ----------------
+  /api/uploads:
+    post:
+      tags: [input]
+      summary: 파일 업로드 (.eml, 카톡 txt, 이미지, PDF, CSV)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '202':
+          description: 접수됨. 처리는 비동기
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [documentId, status]
+                properties:
+                  documentId: { type: integer, format: int64 }
+                  status: { $ref: '#/components/schemas/DocumentStatus' }
+        '400': { $ref: '#/components/responses/Error' }
+  /api/documents:
+    get:
+      tags: [input]
+      summary: 문서 목록
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/DocumentStatus' } }
+        - { name: category, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 20 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/DocumentSummary' }
+                  total: { type: integer }
+  /api/documents/{id}:
+    get:
+      tags: [input]
+      summary: 문서 상세 (분류·요약·추출 결과·처리 모델)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DocumentDetail' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/documents/{id}/original:
+    get:
+      tags: [input]
+      summary: 원본 파일 (이미지·PDF 열람용)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: 원본 바이너리
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/gmail/status:
+    get:
+      tags: [input]
+      summary: Gmail 연동 상태
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IntegrationStatus' }
+  /api/gmail/connect:
+    get:
+      tags: [input]
+      summary: Gmail OAuth 시작 (동의 화면 주소 반환)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [authUrl]
+                properties:
+                  authUrl: { type: string }
+  /api/gmail/sync:
+    post:
+      tags: [input]
+      summary: Gmail 수동 동기화 (readonly, 중복 방지)
+      responses:
+        '202':
+          description: 동기화 시작
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  fetched: { type: integer }
+                  skippedDuplicates: { type: integer }
+
+  # ---------------- 영수증 ----------------
+  /api/receipts:
+    get:
+      tags: [receipts]
+      summary: 영수증 목록
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Receipt' }
+                  total: { type: integer }
+  /api/receipts/{id}:
+    get:
+      tags: [receipts]
+      summary: 영수증 상세
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Receipt' }
+        '404': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [receipts]
+      summary: 영수증 필드 수정
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReceiptUpdate' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Receipt' }
+
+  # ---------------- 승인 ----------------
+  /api/approvals:
+    get:
+      tags: [approvals]
+      summary: 승인 대기 항목
+      parameters:
+        - name: type
+          in: query
+          schema: { $ref: '#/components/schemas/ApprovalType' }
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/ApprovalStatus' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/ApprovalItem' }
+                  total: { type: integer }
+  /api/approvals/{id}/approve:
+    post:
+      tags: [approvals]
+      summary: 승인
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApprovalItem' }
+  /api/approvals/{id}/edit:
+    post:
+      tags: [approvals]
+      summary: 수정 후 승인 (수정 전후 모두 저장)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: type별 수정 내용. draft는 bodyFinal, task/event는 해당 필드, category는 category
+              properties:
+                bodyFinal: { type: string }
+                category: { type: string }
+                task: { $ref: '#/components/schemas/TaskInput' }
+                event: { $ref: '#/components/schemas/EventInput' }
+                receipt: { $ref: '#/components/schemas/ReceiptUpdate' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApprovalItem' }
+  /api/approvals/{id}/reject:
+    post:
+      tags: [approvals]
+      summary: 거절
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApprovalItem' }
+  /api/actions:
+    get:
+      tags: [approvals]
+      summary: 실행 이력
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/ActionLog' }
+                  total: { type: integer }
+  /api/actions/{id}/undo:
+    post:
+      tags: [approvals]
+      summary: 되돌리기 (구글 캘린더에 쓴 일정은 구글에서도 원복)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ActionLog' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  # ---------------- 기억 ----------------
+  /api/memory/ask:
+    post:
+      tags: [memory]
+      summary: 업무 기억에 질문 (근거 없으면 found=false)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question]
+              properties:
+                question: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AskResponse' }
+
+  # ---------------- 에이전트 ----------------
+  /api/agent/plans:
+    post:
+      tags: [agent]
+      summary: 자연어 명령 → 계획 생성 (실행하지 않음)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [command]
+              properties:
+                command: { type: string, example: 미답장 메일 정리해서 초안 만들어 줘 }
+      responses:
+        '201':
+          description: 계획 생성됨 (status=PLANNED)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Plan' }
+  /api/agent/plans/{id}:
+    get:
+      tags: [agent]
+      summary: 계획·진행 상태 조회
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Plan' }
+  /api/agent/plans/{id}/execute:
+    post:
+      tags: [agent]
+      summary: 계획 승인 후 실행 (비동기)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '202':
+          description: 실행 시작
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Plan' }
+
+  # ---------------- 알림 ----------------
+  /api/alerts:
+    get:
+      tags: [alerts]
+      summary: 알림 목록 (우선순위 순)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Alert' }
+                  total: { type: integer }
+  /api/alerts/{id}/snooze:
+    post:
+      tags: [alerts]
+      summary: 알림 미루기
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [until]
+              properties:
+                until: { type: string, format: date-time }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Alert' }
+  /api/alerts/scan:
+    post:
+      tags: [alerts]
+      summary: 수동 점검 (시연용, 스케줄과 무관하게 즉시)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  created: { type: integer }
+  /api/briefing/today:
+    get:
+      tags: [alerts]
+      summary: 오늘 브리핑
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Briefing' }
+
+  # ---------------- 말투 ----------------
+  /api/style-rules:
+    get:
+      tags: [style]
+      summary: 말투 규칙 목록
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/StyleRule' }
+                  total: { type: integer }
+  /api/style-rules/{id}:
+    put:
+      tags: [style]
+      summary: 규칙 수정·활성/비활성
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                text: { type: string }
+                active: { type: boolean }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StyleRule' }
+    delete:
+      tags: [style]
+      summary: 규칙 삭제 (이후 초안에 쓰이지 않음)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '204': { description: 삭제됨 }
+
+  # ---------------- 일정·할 일 ----------------
+  /api/events:
+    get:
+      tags: [schedule]
+      summary: 일정 조회 (기간 필터)
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Event' }
+                  total: { type: integer }
+    post:
+      tags: [schedule]
+      summary: 일정 직접 추가 (사용자 입력은 승인함을 거치지 않음)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EventInput' }
+      responses:
+        '201':
+          description: 생성됨. conflicts에 겹치는 일정이 담김
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Event' }
+  /api/events/{id}:
+    put:
+      tags: [schedule]
+      summary: 일정 수정
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EventInput' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Event' }
+    delete:
+      tags: [schedule]
+      summary: 일정 삭제
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '204': { description: 삭제됨 }
+  /api/tasks:
+    get:
+      tags: [schedule]
+      summary: 할 일 조회
+      parameters:
+        - { name: done, in: query, schema: { type: boolean } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Task' }
+                  total: { type: integer }
+    post:
+      tags: [schedule]
+      summary: 할 일 직접 추가
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TaskInput' }
+      responses:
+        '201':
+          description: 생성됨
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+  /api/tasks/{id}:
+    put:
+      tags: [schedule]
+      summary: 할 일 수정·완료 처리
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TaskInput' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+    delete:
+      tags: [schedule]
+      summary: 할 일 삭제
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '204': { description: 삭제됨 }
+  /api/calendar/free-slots:
+    get:
+      tags: [schedule]
+      summary: 빈 시간 후보
+      parameters:
+        - { name: minutes, in: query, required: true, schema: { type: integer, example: 60 } }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [start, end]
+                      properties:
+                        start: { type: string, format: date-time }
+                        end: { type: string, format: date-time }
+  /api/calendar/google/status:
+    get:
+      tags: [schedule]
+      summary: 구글 캘린더 연동 상태
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IntegrationStatus' }
+  /api/calendar/google/connect:
+    post:
+      tags: [schedule]
+      summary: 구글 캘린더 OAuth 시작 (calendar.events 범위, 전용 캘린더만 사용)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [authUrl]
+                properties:
+                  authUrl: { type: string }
+  /api/calendar/google/sync:
+    post:
+      tags: [schedule]
+      summary: 수동 동기화. 가져오기는 즉시, 내보내기는 자율 단계 설정을 따라 승인함에 쌓일 수 있음
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  imported: { type: integer }
+                  exportedOrPending: { type: integer }
+                  skippedDuplicates: { type: integer }
+  /api/calendar/export.ics:
+    get:
+      tags: [schedule]
+      summary: .ics 내보내기
+      responses:
+        '200':
+          description: iCalendar 파일
+          content:
+            text/calendar:
+              schema: { type: string }
+  /api/calendar/import.ics:
+    post:
+      tags: [schedule]
+      summary: .ics 가져오기
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  imported: { type: integer }
+                  skippedDuplicates: { type: integer }
+
+  # ---------------- 설정·로그 ----------------
+  /api/settings/autonomy:
+    get:
+      tags: [settings]
+      summary: 작업 유형별 자율 단계 조회
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AutonomySettings' }
+    put:
+      tags: [settings]
+      summary: 자율 단계 변경
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AutonomySettings' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AutonomySettings' }
+  /api/settings/model:
+    get:
+      tags: [settings]
+      summary: 모델 모드 조회
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ModelSettings' }
+    put:
+      tags: [settings]
+      summary: 모델 모드 변경 (다음 호출부터 적용)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ModelSettings' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ModelSettings' }
+  /api/llm-logs:
+    get:
+      tags: [settings]
+      summary: 외부 전송 로그
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/LlmCallLog' }
+                  total: { type: integer }
+
+components:
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+  responses:
+    Error:
+      description: 오류
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string, example: NOT_FOUND }
+        message: { type: string }
+        detail: { type: object, additionalProperties: true }
+    DocumentStatus:
+      type: string
+      enum: [UPLOADED, PROCESSING, READY, FAILED]
+    Category:
+      type: string
+      description: 초기 7개 카테고리
+      enum: [견적/주문, 결제/정산, 일정/약속, 문의/요청, 서류/증빙, 공지/광고, 기타]
+    ProcessedModel:
+      type: string
+      enum: [cloud, local]
+    DocumentSummary:
+      type: object
+      required: [id, source, status, createdAt]
+      properties:
+        id: { type: integer, format: int64 }
+        source: { type: string, enum: [upload, gmail, kakao_txt] }
+        title: { type: string }
+        status: { $ref: '#/components/schemas/DocumentStatus' }
+        category: { $ref: '#/components/schemas/Category' }
+        confidence: { type: number, format: float }
+        createdAt: { type: string, format: date-time }
+    DocumentDetail:
+      allOf:
+        - $ref: '#/components/schemas/DocumentSummary'
+        - type: object
+          properties:
+            summary: { type: string }
+            rawText: { type: string }
+            hasOriginal: { type: boolean }
+            processedBy: { $ref: '#/components/schemas/ProcessedModel' }
+            failureReason: { type: string, nullable: true }
+            tasks:
+              type: array
+              items: { $ref: '#/components/schemas/Task' }
+            events:
+              type: array
+              items: { $ref: '#/components/schemas/Event' }
+            entities:
+              type: array
+              items: { $ref: '#/components/schemas/Entity' }
+            receiptId: { type: integer, format: int64, nullable: true }
+    Entity:
+      type: object
+      required: [id, name, type]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        type: { type: string, enum: [company, person, amount, date, item] }
+        aliases:
+          type: array
+          items: { type: string }
+        evidence: { type: string }
+        sourceDocumentId: { type: integer, format: int64 }
+    IntegrationStatus:
+      type: object
+      required: [connected]
+      properties:
+        connected: { type: boolean }
+        account: { type: string, nullable: true }
+        lastSyncAt: { type: string, format: date-time, nullable: true }
+        message: { type: string, nullable: true }
+    # ---- 일정·할 일
+    TaskInput:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string }
+        due: { type: string, format: date, nullable: true }
+        done: { type: boolean }
+        note: { type: string, nullable: true }
+    Task:
+      allOf:
+        - $ref: '#/components/schemas/TaskInput'
+        - type: object
+          required: [id, origin]
+          properties:
+            id: { type: integer, format: int64 }
+            origin: { type: string, enum: [manual, ai] }
+            evidence: { type: string, nullable: true }
+            sourceDocumentId: { type: integer, format: int64, nullable: true }
+    EventInput:
+      type: object
+      required: [title, start]
+      properties:
+        title: { type: string }
+        start: { type: string, format: date-time }
+        end: { type: string, format: date-time, nullable: true }
+        allDay: { type: boolean, default: false }
+        location: { type: string, nullable: true }
+        note: { type: string, nullable: true }
+    Event:
+      allOf:
+        - $ref: '#/components/schemas/EventInput'
+        - type: object
+          required: [id, origin]
+          properties:
+            id: { type: integer, format: int64 }
+            origin: { type: string, enum: [manual, ai, google] }
+            evidence: { type: string, nullable: true }
+            sourceDocumentId: { type: integer, format: int64, nullable: true }
+            googleEventId: { type: string, nullable: true }
+            syncState:
+              type: string
+              enum: [LOCAL_ONLY, PENDING_EXPORT, SYNCED, IMPORTED]
+            conflicts:
+              type: array
+              description: 시간이 겹치는 다른 일정 id
+              items: { type: integer, format: int64 }
+    # ---- 영수증
+    ReceiptUpdate:
+      type: object
+      properties:
+        vendor: { type: string }
+        date: { type: string, format: date }
+        total: { type: integer, description: 원 단위 }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ReceiptItem' }
+    ReceiptItem:
+      type: object
+      properties:
+        name: { type: string }
+        quantity: { type: integer }
+        price: { type: integer }
+    Receipt:
+      allOf:
+        - $ref: '#/components/schemas/ReceiptUpdate'
+        - type: object
+          required: [id, status]
+          properties:
+            id: { type: integer, format: int64 }
+            status: { type: string, enum: [PENDING, REGISTERED, REJECTED] }
+            sourceDocumentId: { type: integer, format: int64 }
+            warnings:
+              type: array
+              description: 검증 실패 항목 (필드명과 사유)
+              items:
+                type: object
+                properties:
+                  field: { type: string }
+                  reason: { type: string }
+    # ---- 승인
+    ApprovalType:
+      type: string
+      enum: [draft, receipt, task, event, category]
+    ApprovalStatus:
+      type: string
+      enum: [PENDING, APPROVED, EDITED, REJECTED]
+    ApprovalItem:
+      type: object
+      required: [id, type, status, createdAt]
+      properties:
+        id: { type: integer, format: int64 }
+        type: { $ref: '#/components/schemas/ApprovalType' }
+        status: { $ref: '#/components/schemas/ApprovalStatus' }
+        autonomy: { $ref: '#/components/schemas/AutonomyLevel' }
+        documentId: { type: integer, format: int64, nullable: true }
+        createdAt: { type: string, format: date-time }
+        bodyOriginal: { type: string, nullable: true, description: draft 전용 }
+        bodyFinal: { type: string, nullable: true, description: draft 전용 }
+        appliedStyleRules:
+          type: array
+          description: 초안 생성에 적용된 말투 규칙
+          items: { $ref: '#/components/schemas/StyleRule' }
+        receipt: { $ref: '#/components/schemas/Receipt' }
+        task: { $ref: '#/components/schemas/Task' }
+        event: { $ref: '#/components/schemas/Event' }
+        suggestedCategory: { $ref: '#/components/schemas/Category' }
+        confidence: { type: number, format: float, nullable: true }
+        evidence: { type: string, nullable: true }
+    ActionLog:
+      type: object
+      required: [id, kind, at, undoable]
+      properties:
+        id: { type: integer, format: int64 }
+        kind:
+          type: string
+          example: EVENT_CREATED
+          description: DRAFT_APPROVED, TASK_CREATED, EVENT_CREATED, EVENT_GOOGLE_WRITE, RECEIPT_REGISTERED 등
+        summary: { type: string }
+        at: { type: string, format: date-time }
+        undoable: { type: boolean }
+        undoneAt: { type: string, format: date-time, nullable: true }
+    AutonomyLevel:
+      type: string
+      enum: [AUTO, NOTIFY, APPROVAL]
+    AutonomySettings:
+      type: object
+      description: 작업 유형별 단계. 기본값은 전부 APPROVAL
+      properties:
+        task: { $ref: '#/components/schemas/AutonomyLevel' }
+        event: { $ref: '#/components/schemas/AutonomyLevel' }
+        googleCalendarWrite: { $ref: '#/components/schemas/AutonomyLevel' }
+        draft: { $ref: '#/components/schemas/AutonomyLevel' }
+        receipt: { $ref: '#/components/schemas/AutonomyLevel' }
+        category: { $ref: '#/components/schemas/AutonomyLevel' }
+    # ---- 기억
+    Citation:
+      type: object
+      required: [documentId, snippet]
+      properties:
+        documentId: { type: integer, format: int64 }
+        chunkId: { type: integer, format: int64 }
+        snippet: { type: string }
+    AskResponse:
+      type: object
+      required: [found]
+      properties:
+        found: { type: boolean }
+        answer: { type: string, nullable: true }
+        citations:
+          type: array
+          items: { $ref: '#/components/schemas/Citation' }
+        processedBy: { $ref: '#/components/schemas/ProcessedModel' }
+    # ---- 에이전트
+    PlanStep:
+      type: object
+      required: [no, tool, status]
+      properties:
+        no: { type: integer }
+        tool:
+          type: string
+          description: whitelist 도구 이름만 허용. 발송 도구는 없음
+          enum: [searchMemory, listUnansweredMails, createTask, listEvents, createEvent, updateEvent, findFreeSlots, createDraft]
+        args: { type: object, additionalProperties: true }
+        status: { type: string, enum: [PENDING, RUNNING, DONE, FAILED, SKIPPED] }
+        result: { type: object, nullable: true, additionalProperties: true }
+        error: { type: string, nullable: true }
+    Plan:
+      type: object
+      required: [id, status, steps]
+      properties:
+        id: { type: integer, format: int64 }
+        command: { type: string }
+        status: { type: string, enum: [PLANNED, RUNNING, DONE, FAILED] }
+        steps:
+          type: array
+          items: { $ref: '#/components/schemas/PlanStep' }
+    # ---- 알림
+    Alert:
+      type: object
+      required: [id, kind, priority, status]
+      properties:
+        id: { type: integer, format: int64 }
+        kind: { type: string, enum: [DEADLINE, UNANSWERED, EVENT_CONFLICT] }
+        title: { type: string }
+        detail: { type: string }
+        priority: { type: integer, description: 높을수록 먼저 표시 }
+        status: { type: string, enum: [ACTIVE, SNOOZED, DONE] }
+        snoozedUntil: { type: string, format: date-time, nullable: true }
+        documentId: { type: integer, format: int64, nullable: true }
+        targetType: { type: string, enum: [task, event, document], nullable: true }
+        targetId: { type: integer, format: int64, nullable: true }
+    Briefing:
+      type: object
+      required: [date, text]
+      properties:
+        date: { type: string, format: date }
+        text: { type: string, description: 문장은 LLM, 대상 선정은 규칙 }
+        counts:
+          type: object
+          properties:
+            dueToday: { type: integer }
+            needReply: { type: integer }
+            eventsTomorrow: { type: integer }
+        alerts:
+          type: array
+          items: { $ref: '#/components/schemas/Alert' }
+    # ---- 말투
+    StyleRule:
+      type: object
+      required: [id, text, active]
+      properties:
+        id: { type: integer, format: int64 }
+        text: { type: string }
+        scope: { type: string, nullable: true, description: 거래처별 규칙이면 거래처 이름 }
+        active: { type: boolean }
+        createdAt: { type: string, format: date-time }
+    # ---- 모델·로그
+    ModelSettings:
+      type: object
+      required: [mode]
+      properties:
+        mode: { type: string, enum: [cloud, local, auto] }
+    LlmCallLog:
+      type: object
+      required: [id, at, model, purpose, masked]
+      properties:
+        id: { type: integer, format: int64 }
+        at: { type: string, format: date-time }
+        model: { $ref: '#/components/schemas/ProcessedModel' }
+        modelName: { type: string }
+        purpose: { type: string, example: classify }
+        masked: { type: boolean }
+        sentSummary: { type: string, description: 전송한 내용의 요약 (원문 전체가 아님) }
+        documentId: { type: integer, format: int64, nullable: true }

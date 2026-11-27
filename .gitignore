@@ -1,0 +1,28 @@
+# 환경 변수 (실제 값은 커밋 금지)
+.env
+.env.*
+!.env.example
+
+# 빌드·의존성·로그
+node_modules/
+build/
+dist/
+.gradle/
+*.log
+
+# 업로드 파일
+uploads/
+
+# 키·인증 파일
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+client_secret*.json
+credentials*.json
+token*.json
+
+# 실제 영수증 원본 (가린 사본만 커밋. 원본은 가급적 저장소 밖에 보관)
+receipts-original/
