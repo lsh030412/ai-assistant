@@ -10,9 +10,9 @@
 
 ```
 단계: 0
-다음 항목: S0-1
+다음 항목: S0-2
 다음 담당: USER
-마지막 갱신: (날짜 시각 / 누가)
+마지막 갱신: 2026-11-27 15:12 / USER 지시로 CTL
 ```
 
 ---
@@ -50,8 +50,8 @@
 
 ## 단계 0 — 계약·골격·CI
 
-- [ ] **S0-1** `[USER]` GitHub 저장소 생성(비공개), 폴더 구성(`backend/ frontend/ contract/ docs/ sample-data/`), `.gitignore`, `.env.example` — 증거: ___
-- [ ] **S0-2** `[USER]` Orca 워크스페이스 3개 생성(CTL/BE/FE), 브랜치·워크트리 지정, 각 에이전트에 담당 범위·금지 항목·이 체크리스트 위치 입력 — 증거: ___
+- [x] **S0-1** `[USER]` GitHub 저장소 생성(비공개), 폴더 구성(`backend/ frontend/ contract/ docs/ sample-data/`), `.gitignore`, `.env.example` — 증거: https://github.com/lsh030412/ai-assistant (비공개), 커밋 28ab7ea (USER 지시로 CTL이 대신 기록)
+- [~] **S0-2** `[USER]` Orca 워크스페이스 3개 생성(CTL/BE/FE), 브랜치·워크트리 지정, 각 에이전트에 담당 범위·금지 항목·이 체크리스트 위치 입력 — 증거: Orca 워크트리 CTL(ctl/step-0-contract), BE(be/step-0-skeleton), FE(fe/step-0-skeleton) 생성 완료. 에이전트 시작 지시문 입력은 남음 (USER 지시로 CTL이 대신 기록)
 - [ ] **S0-3** `[USER]` 로컬 환경 설치(JDK, Node, PostgreSQL+pgvector), 학교 PC 사양·Ollama 설치 권한 확인 — 증거: ___
 - [ ] **S0-4** `[CTL]` `contract/openapi.yaml` 초안(PRD 6장), `docs/`에 문서 3종과 이 파일 배치, 에이전트별 시작 지시문 작성 — 증거: PR #___
 - [ ] **S0-5** `[CTL]` GitHub Actions 3개(backend/frontend/contract), 경로 필터, LLM은 CI에서 mock 처리 — 증거: PR #___
