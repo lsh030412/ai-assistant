@@ -1,0 +1,29 @@
+From: =?utf-8?b?7Jik7ZS87Iqk66eI7LyT?= <news@officemarket.example>
+To: =?utf-8?b?6rmA7IOI67SE?= <owner@saebom.example>
+Subject: =?utf-8?b?KOq0keqzoCkg7Jew66eQIOyCrOustOyaqe2SiCDstZzrjIAgNDAlIA==?=
+ =?utf-8?b?7ZWg7J24?=
+Date: Thu, 26 Nov 2026 07:30:00 +0900
+Message-ID: <m23@samples.example>
+MIME-Version: 1.0
+Content-Type: multipart/alternative;
+ boundary="===============8226073677573137144=="
+
+--===============8226073677573137144==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+(광고) 오피스마켓 연말 특가!
+
+포장 테이프, 완충재 최대 40% 할인
+행사는 12월 6일(일)까지입니다. 지금 장바구니를 채우세요!
+
+수신 거부는 메일 하단 링크를 이용해 주세요.
+
+--===============8226073677573137144==
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+MIME-Version: 1.0
+
+<html><body><h2>(광고) 오피스마켓 연말 특가!</h2><p>포장 테이프, 완충재 <b>최대 40% 할인</b></p><p>행사는 12월 6일(일)까지입니다.</p></body></html>
+
+--===============8226073677573137144==--
