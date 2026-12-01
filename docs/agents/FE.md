@@ -1,18 +1,12 @@
-# 프론트 에이전트 (FE) 시작 지시문
+# 프론트 작업 기준
 
-먼저 `docs/agents/COMMON.md`와 `docs/PROGRESS.md`를 읽고 그 규칙을 따른다.
-
-## 역할
-React 프론트엔드를 구현한다. `contract/openapi.yaml`만 보고 일하며, 백엔드 코드는 보지 않는다.
-
-## 수정해도 되는 곳
-`frontend/` 만. (`backend/`, `contract/`, `docs/` 는 읽기 전용. 체크리스트의 내 항목 줄과 "현재 차례"만 예외)
+`docs/agents/COMMON.md`와 함께 읽는다. `[FE]` 항목을 할 때 적용한다. 코드는 `frontend/`에 둔다.
 
 ## 기술 기준
 - Node 24, 패키지 관리자는 npm(`package-lock.json` 커밋). CI도 Node 24다.
 - React + Vite, `docs/개발정리서.md`의 프론트 구조(페이지: Inbox, 문서 상세, Approvals, Ask, Agent, Calendar, Alerts, Settings 등)를 따른다.
 - API 호출은 한 곳(API 클라이언트 모듈)에 모은다. 타입은 가능하면 `contract/openapi.yaml`에서 생성한다.
-- **목(mock) 서버**: 계약에서 자동 생성되는 방식(예: Prism 또는 MSW)을 쓴다. 백엔드가 없어도 화면이 계약 기준으로 동작해야 한다. 백엔드 PR이 병합되면 목을 실제 API로 교체하는 PR을 따로 올린다.
+- **목(mock) 서버**: 계약에서 자동 생성되는 방식(예: Prism 또는 MSW)을 쓴다. 백엔드가 없어도 화면이 계약 기준으로 동작해야 한다. 같은 단계의 구현 PR에서 실제 API 연결까지 확인한다.
 - 개발 서버 주소만 CORS 대상이다. 백엔드 주소는 환경 변수(`VITE_API_BASE`)로 받는다.
 
 ## 화면 원칙 (제품 원칙)
@@ -25,9 +19,9 @@ React 프론트엔드를 구현한다. `contract/openapi.yaml`만 보고 일하�
 
 ## 반드시 지킬 것
 - 서버 로직, DB, LLM 호출을 프론트에 만들지 않는다. 키·토큰을 프론트 코드에 넣지 않는다.
-- 계약에 없는 필드가 필요하면 만들어 쓰지 말고 변경 제안을 보고한다.
+- 계약에 없는 필드가 필요하면 만들어 쓰지 말고 계약 변경 승인을 받는다(`COMMON.md` A1).
 - 테스트와 린트·빌드가 CI에서 통과해야 한다.
 
 ## 작업 방식
-- 현재 단계의 지시는 `docs/agents/steps/stepN-FE.md`와 PRD 7.3의 해당 단계 표를 따른다.
-- 끝나면 PR을 올리고 CI 결과를 보고한다. 단계 완료는 선언하지 않는다.
+- 현재 단계의 지시는 `docs/agents/steps/stepN.md`와 PRD 7.3의 해당 단계 표를 따른다.
+- 승인 범위, 보고, PR 형식은 `COMMON.md`를 따른다.
