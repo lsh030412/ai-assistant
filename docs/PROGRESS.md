@@ -10,9 +10,9 @@
 
 ```
 단계: 0
-다음 항목: S0-7
-다음 담당: BE
-마지막 갱신: 2026-12-01 09:50 / BE
+다음 항목: S0-8
+다음 담당: FE
+마지막 갱신: 2026-12-01 09:58 / BE
 ```
 
 ---
@@ -56,7 +56,7 @@
 - [x] **S0-4** `[CTL]` `contract/openapi.yaml` 초안(PRD 6장), `docs/`에 문서 3종과 이 파일 배치, 에이전트별 시작 지시문 작성 — 증거: PR #2 (미병합, 계약 0.1.1 린트 오류 0 — 로컬 실행, `security-defined` 규칙 제외)
 - [x] **S0-5** `[CTL]` GitHub Actions 3개(backend/frontend/contract), 경로 필터, LLM은 CI에서 mock 처리 — 증거: PR #3 (미병합, PR #2 다음에 병합) / CI 3개 통과. contract는 린트 실행, backend·frontend는 폴더가 비어 빌드·테스트를 건너뜀(실제 빌드는 S0-7·S0-8에서 처음 실행)
 - [x] **S0-6** `[USER]` S0-4·S0-5 PR 검토·병합, Actions 활성화 확인 — 증거: USER가 PR #2(084d3e6), PR #3(c2b673a)을 순서대로 병합. 병합 후 main(c2b673a) CI 3개 통과로 Actions 실행 확인. contract는 린트 실행, backend·frontend는 빌드·테스트를 건너뜀 (USER 지시로 CTL이 대신 기록)
-- [~] **S0-7** `[BE]` Spring Boot 골격, DB 연결, 헬스체크 API, 환경 변수 구조, backend CI 통과 — 증거: PR #___ / CI ___
+- [x] **S0-7** `[BE]` Spring Boot 골격, DB 연결, 헬스체크 API, 환경 변수 구조, backend CI 통과 — 증거: PR #4 (미병합, c8b73b0) / CI backend 통과(compileJava·test·build 실행). 로컬은 일회용 pgvector 컨테이너에서 테스트 13개 통과, 비밀번호 접속·틀린 비밀번호 거절·pgvector 연산·헬스체크(18080)·CORS 확인. 미확인: compose DB(5433) 앱 접속. 남은 문제: 개인 노트북의 8080을 TNSLSNR(Oracle 리스너)이 사용 중이라 기본 포트로는 앱이 기동하지 않음
 - [ ] **S0-8** `[FE]` React(Vite) 골격, 라우팅, API 클라이언트, 계약 기반 목 서버, frontend CI 통과, 헬스체크 호출 확인(CORS) — 증거: PR #___ / CI ___
 - [ ] **S0-9** `[CTL]` 검토: 계약 일치, 범위 밖 수정 없음, CI 3개 통과 — 증거: ___
 - [ ] **S0-10** `[USER]` 완료 조건 확인(목 호출 성공, 헬스체크 성공, CORS, CI 3개 통과), 병합 — 증거: ___
