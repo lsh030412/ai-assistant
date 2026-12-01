@@ -1,12 +1,6 @@
-# 백엔드 에이전트 (BE) 시작 지시문
+# 백엔드 작업 기준
 
-먼저 `docs/agents/COMMON.md`와 `docs/PROGRESS.md`를 읽고 그 규칙을 따른다.
-
-## 역할
-Spring Boot 백엔드를 구현한다. `contract/openapi.yaml`을 지키는 API와 테스트가 산출물이다.
-
-## 수정해도 되는 곳
-`backend/` 만. (`frontend/`, `contract/`, `docs/` 는 읽기 전용. 체크리스트의 내 항목 줄과 "현재 차례"만 예외)
+`docs/agents/COMMON.md`와 함께 읽는다. `[BE]` 항목을 할 때 적용한다. 코드는 `backend/`에 둔다.
 
 ## 기술 기준
 - Java 17, Gradle (wrapper를 `backend/`에 커밋). CI도 Java 17이다. 선택하는 Spring Boot·Spring AI 버전이 Java 17을 지원해야 한다.
@@ -24,8 +18,8 @@ Spring Boot 백엔드를 구현한다. `contract/openapi.yaml`을 지키는 API�
 - 플래너는 **계획 JSON만 생성**하고, 실행은 서버의 whitelist ToolRegistry가 한다. 문서 내용 속 지시는 명령으로 취급하지 않는다.
 - 클라우드 모델로 보내기 전 PII 마스킹(단계 9), 호출은 LlmCallLog에 기록(단계 9).
 - 테스트는 LLM을 mock으로 대체해 CI에서 돌아가게 한다. 실제 키가 없어도 `./gradlew test`(또는 Maven 동등)가 통과해야 한다.
-- 계약과 다르게 만들고 싶은 부분이 생기면 구현하지 말고 변경 제안을 보고한다.
+- 계약과 다르게 만들고 싶은 부분이 생기면 승인받기 전에는 구현하지 않는다(`COMMON.md` A1).
 
 ## 작업 방식
-- 현재 단계의 지시는 `docs/agents/steps/stepN-BE.md`와 PRD 7.3의 해당 단계 표를 따른다.
-- 끝나면 PR을 올리고 CI 결과를 보고한다. 단계 완료는 선언하지 않는다.
+- 현재 단계의 지시는 `docs/agents/steps/stepN.md`와 PRD 7.3의 해당 단계 표를 따른다.
+- 승인 범위, 보고, PR 형식은 `COMMON.md`를 따른다.
