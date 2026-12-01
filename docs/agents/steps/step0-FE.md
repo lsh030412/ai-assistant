@@ -2,7 +2,7 @@
 
 [역할] 프론트 에이전트. 담당 범위(`frontend/`) 밖 파일은 수정하지 않는다. 체크리스트의 내 항목 줄과 "현재 차례"만 예외.
 
-[기준 문서] `docs/agents/COMMON.md`, `docs/agents/FE.md`, `docs/PRD.md` 5장·6.1·7.3(단계 0), `contract/openapi.yaml` 0.1.1
+[기준 문서] `docs/agents/COMMON.md`, `docs/agents/FE.md`, `docs/PRD.md` 5장·6.1·7.3(단계 0), `contract/openapi.yaml` 0.1.2
 
 [시작 조건] `docs/PROGRESS.md`의 현재 차례가 `S0-8` / FE이고, 앞 항목(`S0-7`)이 `[x]`이며 증거가 있다.
 
@@ -17,7 +17,7 @@
 
 [환경]
 - Node 24, npm. `frontend/package-lock.json`을 커밋한다.
-- 백엔드 주소는 `VITE_API_BASE`로 받는다. 실제 백엔드는 `http://localhost:8080`, 개발 서버는 Vite 기본값 `http://localhost:5173`을 쓴다(CORS 허용 주소). 포트를 바꿔야 하면 바꾸지 말고 보고한다.
+- 백엔드 주소는 `VITE_API_BASE`로 받는다. 실제 백엔드는 `http://localhost:18080`(8080은 개발 노트북의 Oracle 리스너가 사용), 개발 서버는 Vite 기본값 `http://localhost:5173`을 쓴다(CORS 허용 주소). 포트를 바꿔야 하면 바꾸지 말고 보고한다.
 
 [완료 조건]
 - PRD 7.3 중 FE 몫: 프론트에서 목 서버 호출 성공, 프론트→백엔드 호출(CORS) 확인

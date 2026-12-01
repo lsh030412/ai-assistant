@@ -2,7 +2,7 @@
 
 [역할] 백엔드 에이전트. 담당 범위(`backend/`) 밖 파일은 수정하지 않는다. 체크리스트의 내 항목 줄과 "현재 차례"만 예외.
 
-[기준 문서] `docs/agents/COMMON.md`, `docs/agents/BE.md`, `docs/PRD.md` 5장·6.1·7.3(단계 0), `contract/openapi.yaml` 0.1.1
+[기준 문서] `docs/agents/COMMON.md`, `docs/agents/BE.md`, `docs/PRD.md` 5장·6.1·7.3(단계 0), `contract/openapi.yaml` 0.1.2
 
 [시작 조건] `docs/PROGRESS.md`의 현재 차례가 `S0-7` / BE이고, 앞 항목(`S0-6`)이 `[x]`이며 증거가 있다.
 
@@ -22,7 +22,7 @@
 - DB: 루트 `docker-compose.yml`(PR #1)의 PostgreSQL 17 + pgvector, `127.0.0.1:5433`, DB 이름 `ai_assistant`. 이 파일이 `main`에 없으면 시작하지 말고 보고한다.
 - 환경 변수 이름은 `.env.example` 기준(`DB_URL`, `DB_USER`, `DB_PASSWORD`). 로컬 `DB_URL` 형식: `jdbc:postgresql://127.0.0.1:5433/ai_assistant`
 - 비밀 값은 USER가 직접 입력한다. `.env`를 읽거나 출력하지 않고, `docker compose config`, `docker inspect`를 실행하지 않는다. USER의 입력이 필요하면 방법만 안내한다.
-- 서버 포트는 `8080`(계약의 `servers`). CORS는 React 개발 서버 주소(Vite 기본값 `http://localhost:5173`)만 허용한다.
+- 서버 기본 포트는 `18080`(계약의 `servers`). 개발 노트북의 8080은 Oracle 리스너가 사용하며, Oracle은 그대로 둔다. CORS는 React 개발 서버 주소(Vite 기본값 `http://localhost:5173`)만 허용한다.
 
 [완료 조건]
 - PRD 7.3 중 BE 몫: 백엔드 헬스체크 성공, 프론트→백엔드 호출(CORS) 허용
