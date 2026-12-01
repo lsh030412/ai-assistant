@@ -12,4 +12,4 @@ spring:
       ddl-auto: none
 
 server:
-  port: 8080
+  port: 18080

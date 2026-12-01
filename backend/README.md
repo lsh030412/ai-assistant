@@ -28,7 +28,7 @@ $env:DB_PASSWORD = [System.Net.NetworkCredential]::new('', $secure).Password
 
 - `--rerun`을 빼면 안 된다. 환경 변수만 바꾼 경우 Gradle은 이전 테스트 결과를 그대로 쓰고, 테스트를 실행하지 않은 채 성공할 수 있다.
 
-- 확인: `http://localhost:8080/api/health` → `{"status":"UP"}`
+- 확인: `http://localhost:18080/api/health` → `{"status":"UP"}`
 - CORS는 `http://localhost:5173`(Vite 기본 주소)만 허용한다.
 - 시작할 때 Flyway가 `src/main/resources/db/migration`을 적용한다. 첫 마이그레이션은 pgvector 확장을 만든다.
 - 끝나면 `Remove-Item Env:DB_PASSWORD`로 지운다.
