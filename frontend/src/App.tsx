@@ -1,0 +1,39 @@
+import { NavLink, Route, Routes } from 'react-router';
+import HealthStatus from './pages/HealthStatus';
+import Placeholder from './pages/Placeholder';
+
+const pages = [
+  { path: '/', title: 'Inbox' },
+  { path: '/approvals', title: 'Approvals' },
+  { path: '/ask', title: 'Ask' },
+  { path: '/agent', title: 'Agent' },
+  { path: '/calendar', title: 'Calendar' },
+  { path: '/alerts', title: 'Alerts' },
+  { path: '/settings', title: 'Settings' },
+];
+
+export default function App() {
+  return (
+    <>
+      <nav>
+        {pages.map(({ path, title }) => (
+          <NavLink key={path} to={path} end style={{ marginRight: 12 }}>
+            {title}
+          </NavLink>
+        ))}
+      </nav>
+      <main>
+        <Routes>
+          {pages.map(({ path, title }) => (
+            <Route key={path} path={path} element={<Placeholder title={title} />} />
+          ))}
+          <Route path="/documents/:id" element={<Placeholder title="문서 상세" />} />
+          <Route path="*" element={<h1>페이지를 찾을 수 없습니다</h1>} />
+        </Routes>
+      </main>
+      <footer>
+        <HealthStatus />
+      </footer>
+    </>
+  );
+}
