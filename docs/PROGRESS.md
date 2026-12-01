@@ -10,9 +10,9 @@
 
 ```
 단계: 0
-다음 항목: S0-6
-다음 담당: USER
-마지막 갱신: 2026-12-01 09:40 / CTL
+다음 항목: S0-7
+다음 담당: BE
+마지막 갱신: 2026-12-01 09:49 / USER 지시로 CTL
 ```
 
 ---
@@ -55,7 +55,7 @@
 - [x] **S0-3** `[USER]` 로컬 환경 설치(JDK, Node, PostgreSQL+pgvector), 학교 PC 사양·Ollama 설치 권한 확인 — 증거: 학교 PC 대신 개인 노트북에서 개발·시연·Ollama를 진행하기로 USER 결정. JDK 17.0.15(Temurin), Node 24.20.0, Ollama 0.40.18(exaone3.5:2.4b, 모델 미확정), pgvector/pgvector:pg17 컨테이너 healthy(127.0.0.1:5433, 설정은 병합 전인 PR #1). PostgreSQL 17.12·pgvector 0.8.7 벡터 검색은 PR #1 기록 기준. 비밀번호를 쓰는 앱 접속은 미확인(S0-7) (USER 지시로 CTL이 대신 기록)
 - [x] **S0-4** `[CTL]` `contract/openapi.yaml` 초안(PRD 6장), `docs/`에 문서 3종과 이 파일 배치, 에이전트별 시작 지시문 작성 — 증거: PR #2 (미병합, 계약 0.1.1 린트 오류 0 — 로컬 실행, `security-defined` 규칙 제외)
 - [x] **S0-5** `[CTL]` GitHub Actions 3개(backend/frontend/contract), 경로 필터, LLM은 CI에서 mock 처리 — 증거: PR #3 (미병합, PR #2 다음에 병합) / CI 3개 통과. contract는 린트 실행, backend·frontend는 폴더가 비어 빌드·테스트를 건너뜀(실제 빌드는 S0-7·S0-8에서 처음 실행)
-- [ ] **S0-6** `[USER]` S0-4·S0-5 PR 검토·병합, Actions 활성화 확인 — 증거: ___
+- [x] **S0-6** `[USER]` S0-4·S0-5 PR 검토·병합, Actions 활성화 확인 — 증거: USER가 PR #2(084d3e6), PR #3(c2b673a)을 순서대로 병합. 병합 후 main(c2b673a) CI 3개 통과로 Actions 실행 확인. contract는 린트 실행, backend·frontend는 빌드·테스트를 건너뜀 (USER 지시로 CTL이 대신 기록)
 - [ ] **S0-7** `[BE]` Spring Boot 골격, DB 연결, 헬스체크 API, 환경 변수 구조, backend CI 통과 — 증거: PR #___ / CI ___
 - [ ] **S0-8** `[FE]` React(Vite) 골격, 라우팅, API 클라이언트, 계약 기반 목 서버, frontend CI 통과, 헬스체크 호출 확인(CORS) — 증거: PR #___ / CI ___
 - [ ] **S0-9** `[CTL]` 검토: 계약 일치, 범위 밖 수정 없음, CI 3개 통과 — 증거: ___
