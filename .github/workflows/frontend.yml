@@ -1,0 +1,73 @@
+name: frontend
+
+on:
+  pull_request:
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/frontend.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/frontend.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CI: 'true'
+      VITE_API_BASE: http://localhost:8080
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # 골격이 생기기 전(.gitkeep만 있을 때)에만 건너뛴다.
+      # 파일이 하나라도 있는데 package.json이나 lock 파일이 없으면 실패한다.
+      - name: Detect frontend project
+        id: project
+        run: |
+          if [ -z "$(find frontend -type f ! -name .gitkeep -print -quit)" ]; then
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=frontend::frontend/가 비어 있어 린트, 빌드, 테스트를 건너뜁니다."
+          elif [ ! -f frontend/package.json ] || [ ! -f frontend/package-lock.json ]; then
+            echo "::error title=frontend::frontend/package.json과 package-lock.json이 모두 있어야 합니다."
+            exit 1
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v7
+        if: steps.project.outputs.present == 'true'
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install
+        if: steps.project.outputs.present == 'true'
+        working-directory: frontend
+        run: npm ci
+
+      - name: Lint
+        if: steps.project.outputs.present == 'true'
+        working-directory: frontend
+        run: npm run lint
+
+      - name: Build
+        if: steps.project.outputs.present == 'true'
+        working-directory: frontend
+        run: npm run build
+
+      - name: Test
+        if: steps.project.outputs.present == 'true'
+        working-directory: frontend
+        run: npm test

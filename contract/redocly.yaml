@@ -1,0 +1,7 @@
+# contract/openapi.yaml 린트 설정 (contract CI에서 사용)
+extends:
+  - recommended
+
+rules:
+  # 이 계약에는 인증 정의가 없다. 인증을 계약에 넣게 되면 이 줄을 지운다.
+  security-defined: 'off'
