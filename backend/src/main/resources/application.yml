@@ -1,0 +1,15 @@
+# 접속 값은 환경 변수로만 받는다. 기본값을 두지 않는다.
+spring:
+  application:
+    name: assistant
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
+
+server:
+  port: 8080
