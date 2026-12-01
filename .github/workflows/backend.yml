@@ -1,0 +1,80 @@
+name: backend
+
+on:
+  pull_request:
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_DB: ai_assistant
+          POSTGRES_USER: ci
+          # CI 실행 동안만 존재하는 DB의 일회용 값이다. 비밀 값이 아니다.
+          POSTGRES_PASSWORD: ci-throwaway
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d ai_assistant"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DB_URL: jdbc:postgresql://localhost:5432/ai_assistant
+      DB_USER: ci
+      DB_PASSWORD: ci-throwaway
+      # LLM은 테스트에서 mock으로 대체한다. 아래는 가짜 키와 연결되지 않는 주소다.
+      # 실제 키(GitHub Secrets)는 이 워크플로에 넣지 않는다.
+      CLOUD_LLM_API_KEY: ci-mock-not-a-real-key
+      CLOUD_LLM_MODEL: ci-mock
+      OLLAMA_BASE_URL: http://127.0.0.1:9
+      LOCAL_LLM_MODEL: ci-mock
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # 골격이 생기기 전(.gitkeep만 있을 때)에만 건너뛴다.
+      # 파일이 하나라도 있는데 wrapper가 없으면 실패한다.
+      - name: Detect backend project
+        id: project
+        run: |
+          if [ -z "$(find backend -type f ! -name .gitkeep -print -quit)" ]; then
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=backend::backend/가 비어 있어 빌드와 테스트를 건너뜁니다."
+          elif [ ! -f backend/gradlew ]; then
+            echo "::error title=backend::backend/gradlew가 없습니다. Gradle wrapper를 커밋해야 합니다."
+            exit 1
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-java@v6
+        if: steps.project.outputs.present == 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Build and test
+        if: steps.project.outputs.present == 'true'
+        working-directory: backend
+        run: bash ./gradlew build --no-daemon
