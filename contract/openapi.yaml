@@ -1,12 +1,13 @@
 openapi: 3.0.3
 info:
   title: AI 업무 비서 API (프로젝트명 미정)
-  version: 0.1.0
+  version: 0.1.1
   description: |
     BE와 FE의 단일 접점. 변경은 사용자 승인 후 CTL만 한다.
 
     변경 이력 (버전 올릴 때 한 줄씩 추가)
     - 0.1.0 (2026-11-27): 초안. PRD 6장 + F10(일정관리·캘린더) 기준.
+    - 0.1.1 (2026-12-01): Briefing.text 설명의 YAML 따옴표 누락 수정 (API 형태 변화 없음).
 
     공통 규칙
     - JSON, UTF-8, 날짜시간은 ISO-8601 문자열 (날짜만이면 YYYY-MM-DD)
@@ -1030,7 +1031,7 @@ components:
       required: [date, text]
       properties:
         date: { type: string, format: date }
-        text: { type: string, description: 문장은 LLM, 대상 선정은 규칙 }
+        text: { type: string, description: "문장은 LLM, 대상 선정은 규칙" }
         counts:
           type: object
           properties:

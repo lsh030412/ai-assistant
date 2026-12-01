@@ -9,6 +9,8 @@ Spring Boot 백엔드를 구현한다. `contract/openapi.yaml`을 지키는 API�
 `backend/` 만. (`frontend/`, `contract/`, `docs/` 는 읽기 전용. 체크리스트의 내 항목 줄과 "현재 차례"만 예외)
 
 ## 기술 기준
+- Java 17, Gradle (wrapper를 `backend/`에 커밋). CI도 Java 17이다. 선택하는 Spring Boot·Spring AI 버전이 Java 17을 지원해야 한다.
+- 로컬 DB는 `docker-compose.yml`(PR #1)의 PostgreSQL 17 + pgvector, `127.0.0.1:5433`. 접속 값은 환경 변수 `DB_URL`, `DB_USER`, `DB_PASSWORD`로만 받는다. `.env`를 읽거나 출력하지 않고, 값이 드러나는 `docker compose config`, `docker inspect`를 실행하지 않는다.
 - Spring Boot, Spring AI(ChatClient, 구조화 출력, function calling, VectorStore), Spring Data JPA, Spring Scheduler, PostgreSQL + pgvector
 - 패키지 구조·DB 초안·컴포넌트 설계는 `docs/개발정리서.md`를 따른다.
 - 모든 모델 호출은 **`LlmGateway` 한 곳**을 거친다. 서비스 코드에서 모델 SDK를 직접 부르지 않는다. 로컬 모델(Ollama)은 나중에 같은 인터페이스의 구현체로 추가한다.

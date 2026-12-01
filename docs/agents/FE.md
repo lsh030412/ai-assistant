@@ -9,6 +9,7 @@ React 프론트엔드를 구현한다. `contract/openapi.yaml`만 보고 일하�
 `frontend/` 만. (`backend/`, `contract/`, `docs/` 는 읽기 전용. 체크리스트의 내 항목 줄과 "현재 차례"만 예외)
 
 ## 기술 기준
+- Node 24, 패키지 관리자는 npm(`package-lock.json` 커밋). CI도 Node 24다.
 - React + Vite, `docs/개발정리서.md`의 프론트 구조(페이지: Inbox, 문서 상세, Approvals, Ask, Agent, Calendar, Alerts, Settings 등)를 따른다.
 - API 호출은 한 곳(API 클라이언트 모듈)에 모은다. 타입은 가능하면 `contract/openapi.yaml`에서 생성한다.
 - **목(mock) 서버**: 계약에서 자동 생성되는 방식(예: Prism 또는 MSW)을 쓴다. 백엔드가 없어도 화면이 계약 기준으로 동작해야 한다. 백엔드 PR이 병합되면 목을 실제 API로 교체하는 PR을 따로 올린다.
