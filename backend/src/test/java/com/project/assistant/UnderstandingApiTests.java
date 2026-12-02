@@ -362,6 +362,41 @@ class UnderstandingApiTests extends ApiTestSupport {
 		assertThat(entity.path("name").asString()).isEqualTo("850원");
 	}
 
+	@Test
+	void companyNameIsTakenFromTheMentionWhenPresent() throws Exception {
+		llm.respondWith("{\"category\":\"기타\",\"confidence\":0.9,\"summary\":\"요약\",\"tasks\":[],\"events\":[],"
+				+ "\"companies\":[{\"name\":null,\"mention\":\"가나상사\",\"evidence\":\"" + M06_REPLY.replace("12/2(수)까지 가능 여부를 회신해 주세요.", "가나상사") + "\"}],\"amounts\":[]}");
+
+		JsonNode doc = uploadAndWait("m06.eml", sample("mail/m06.eml"));
+
+		assertThat(doc.path("status").asString()).isEqualTo("READY");
+		assertThat(doc.path("entities")).hasSize(1);
+		assertThat(doc.path("entities").get(0).path("name").asString()).isEqualTo("가나상사");
+	}
+
+	@Test
+	void alternativeCategoryLowersConfidenceBelowTheCheckThreshold() throws Exception {
+		llm.respondWith("{\"category\":\"견적/주문\",\"confidence\":0.97,\"alt_category\":\"일정/약속\",\"summary\":\"요약\","
+				+ "\"tasks\":[],\"events\":[],\"companies\":[],\"amounts\":[]}");
+
+		JsonNode doc = uploadAndWait("m06.eml", sample("mail/m06.eml"));
+
+		assertThat(doc.path("category").asString()).isEqualTo("견적/주문");
+		assertThat(doc.path("confidence").asDouble()).isLessThan(0.7);
+		assertThat(warningReasons(doc)).anyMatch(r -> r.contains("애매") && r.contains("일정/약속"));
+	}
+
+	@Test
+	void unknownOrSameAlternativeCategoryIsIgnored() throws Exception {
+		llm.respondWith("{\"category\":\"기타\",\"confidence\":0.9,\"alt_category\":\"기타\",\"summary\":\"요약\","
+				+ "\"tasks\":[],\"events\":[],\"companies\":[],\"amounts\":[]}");
+
+		JsonNode doc = uploadAndWait("m25.eml", sample("mail/m25.eml"));
+
+		assertThat(doc.path("confidence").asDouble()).isGreaterThan(0.85);
+		assertThat(doc.path("warnings")).isEmpty();
+	}
+
 	// ---- 입력 처리
 
 	@Test

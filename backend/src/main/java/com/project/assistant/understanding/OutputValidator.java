@@ -36,6 +36,9 @@ final class OutputValidator {
 
 	private static final int MAX_TITLE = 200;
 
+	/** 모델이 다른 분류도 그럴듯하다고 했을 때 확신도의 상한. 확인 필요 기준(0.7)보다 낮다. */
+	static final float AMBIGUOUS_CONFIDENCE = 0.65f;
+
 	private final JsonMapper json;
 
 	OutputValidator(JsonMapper json) {
@@ -74,6 +77,13 @@ final class OutputValidator {
 		}
 		else {
 			warnings.add(new Warning("confidence", "확신도가 0~1 숫자가 아니어서 0으로 처리했습니다."));
+		}
+		String alt = text(root.path("alt_category"));
+		if (alt != null && CATEGORIES.contains(alt) && !alt.equals(category)) {
+			if (confidence > AMBIGUOUS_CONFIDENCE) {
+				confidence = AMBIGUOUS_CONFIDENCE;
+			}
+			warnings.add(new Warning("category", "분류가 애매합니다. '" + alt + "'일 수도 있어 확인이 필요합니다."));
 		}
 		String summary = text(root.path("summary"));
 		if (summary == null || summary.isBlank()) {
@@ -163,12 +173,15 @@ final class OutputValidator {
 		List<CompanyItem> result = new ArrayList<>();
 		Set<String> seen = new HashSet<>();
 		for (JsonNode item : array(node)) {
+			String mention = text(item.path("mention"));
 			String name = title(item.path("name"));
+			if (name == null) {
+				name = title(item.path("mention"));
+			}
 			if (name == null) {
 				warnings.add(new Warning("entities", "이름이 없는 거래처를 버렸습니다."));
 				continue;
 			}
-			String mention = text(item.path("mention"));
 			Optional<String> proof = evidence.resolve(text(item.path("evidence")));
 			if (proof.isEmpty()) {
 				warnings.add(new Warning("entities", "거래처 '" + name + "': 원문에서 근거를 찾지 못해 버렸습니다."));

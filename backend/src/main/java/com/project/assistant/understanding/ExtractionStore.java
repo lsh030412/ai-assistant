@@ -81,15 +81,20 @@ public class ExtractionStore {
 			found = findCompany(mentionKey);
 		}
 		long id;
+		boolean created = false;
 		if (found.isPresent()) {
 			id = found.get();
 		}
 		else {
+			// 처음 보는 거래처: 모델이 name 칸에 담당자 이름을 넣는 일이 있어, 문서에 적힌 회사 표기를 대표 이름으로 쓴다.
+			String canonicalName = mentionKey.isEmpty() ? c.name() : c.mention();
+			String canonicalKey = mentionKey.isEmpty() ? nameKey : mentionKey;
 			id = jdbc.queryForObject("INSERT INTO entities (type, name, key, created_at) VALUES ('company', ?, ?, ?) "
-					+ "RETURNING id", Long.class, c.name(), nameKey, now);
+					+ "RETURNING id", Long.class, canonicalName, canonicalKey, now);
+			created = true;
 		}
 		String canonical = jdbc.queryForObject("SELECT name FROM entities WHERE id = ?", String.class, id);
-		for (String alias : List.of(c.name(), c.mention())) {
+		for (String alias : created ? List.of(c.mention()) : List.of(c.name(), c.mention())) {
 			String key = NameNormalizer.key(alias);
 			if (!key.isEmpty() && !alias.equals(canonical)) {
 				jdbc.update("INSERT INTO entity_aliases (entity_id, alias, key) VALUES (?, ?, ?) "

@@ -12,7 +12,7 @@ import com.project.assistant.document.FileType;
 final class PromptBuilder {
 
 	/** 프롬프트를 바꾸면 올린다. 캐시 키에 들어 있는 시스템 지시가 바뀌므로 이전 응답은 다시 쓰이지 않는다. */
-	static final String VERSION = "understanding-v1";
+	static final String VERSION = "understanding-v3";
 
 	/** 문서 본문을 감싸는 표시. 본문에 이 표시가 있어도 구분이 깨지지 않게 본문에서는 지운다. */
 	private static final String OPEN = "<<<문서 시작>>>";
@@ -42,15 +42,21 @@ final class PromptBuilder {
 				- 서류/증빙: 서류·신고·증빙·계약서·장부·영수증 확인
 				- 공지/광고: 일반 공지, 광고, 뉴스레터, 서비스 안내
 				- 기타: 위에 해당하지 않는 것(안부 인사 등)
-				confidence는 분류에 대한 확신도로 0~1 숫자다. 애매하면 낮게 쓴다.
+				confidence는 분류에 대한 확신도로 0~1 숫자다.
+				alt_category는 이 문서의 **핵심 목적**이 두 분류 중 어느 쪽인지 정말 고민될 때만 쓰는 두 번째 후보다.
+				  문서에 부수적인 내용(견적 메일에 납기 날짜가 한 줄 있는 경우 등)이 있다는 이유만으로는 쓰지 않고, 대부분은 null이다.
+				  쓰는 경우 confidence는 0.6 이하로 낮춘다.
 				summary는 한국어 한두 문장이다.
 
 				tasks는 **우리(새봄공방)가 해야 하는 행동**만 담는다. 상대가 할 일은 넣지 않는다.
 				  due는 YYYY-MM-DD 또는 null이다. "이번 주 금요일", "다음 주 화요일" 같은 표현은 [기준 날짜]로 계산한다.
-				events는 날짜가 정해진 약속·방문·회의·납품·휴가다. 광고·서비스 공지의 날짜는 뽑지 않는다.
+				  "이번 주 금요일"은 기준 날짜가 속한 주(월~일)의 금요일, "다음 주 금요일"은 그 다음 주의 금요일이다.
+				events는 날짜가 정해진 약속·방문·회의·납품·입고·휴가다. 상대가 "~까지 받아야 한다"고 한 납품 기한도 일정이다. 광고·서비스 공지의 날짜는 뽑지 않는다.
 				  start와 end는 한국 시간 기준 YYYY-MM-DD(시각이 없거나 오전·오후만 적힌 경우) 또는 YYYY-MM-DDTHH:MM이다.
 				  all_day는 시각이 정해지지 않았으면 true다. end가 없으면 null이다.
-				companies는 거래처(회사·가게) 이름이다. name은 대표 이름, mention은 문서에 적힌 그대로의 표기다.
+				companies는 거래처(회사·가게·단체) 이름만이다. **사람 이름은 넣지 않는다**(담당자 박가람, 최다온 같은 이름은 제외).
+				  mention은 문서에 적힌 그대로의 회사 표기, name은 그 회사의 대표 이름으로 **반드시 문자열**이다(비우지 않는다).
+				  회사 이름 없이 사람만 나오면 companies는 빈 배열이다.
 				  아래 [알려진 거래처]와 같은 곳이면 name에 그 대표 이름을 쓴다(㈜가나, (주)가나 같은 표기 차이는 같은 곳이다).
 				amounts는 거래 금액(원)이다. value는 원 단위 정수다(예 1,500원은 1500).
 
@@ -59,7 +65,7 @@ final class PromptBuilder {
 				해당하는 것이 없으면 빈 배열로 둔다. 모르는 값은 null로 둔다.
 
 				출력 형식:
-				{"category": "...", "confidence": 0.0, "summary": "...",
+				{"category": "...", "confidence": 0.0, "alt_category": null, "summary": "...",
 				 "tasks": [{"title": "...", "due": null, "evidence": "..."}],
 				 "events": [{"title": "...", "start": "...", "end": null, "all_day": true, "location": null, "evidence": "..."}],
 				 "companies": [{"name": "...", "mention": "...", "evidence": "..."}],
