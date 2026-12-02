@@ -44,8 +44,13 @@ function Evidence({ text }: { text?: string | null }) {
   return <blockquote className="evidence">근거: “{text}”</blockquote>;
 }
 
-export default function DocumentDetail() {
+/** 문서가 바뀌면 상태를 새로 시작하도록 id를 key로 건다. */
+export default function DocumentDetailRoute() {
   const { id = '' } = useParams();
+  return <DocumentDetail key={id} id={id} />;
+}
+
+function DocumentDetail({ id }: { id: string }) {
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [reload, setReload] = useState(0);
   const [reprocessError, setReprocessError] = useState<string | null>(null);
@@ -55,7 +60,6 @@ export default function DocumentDetail() {
   useEffect(() => {
     let ignore = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    hasData.current = false;
     const load = async () => {
       let retry: boolean;
       try {
@@ -77,7 +81,6 @@ export default function DocumentDetail() {
       }
       if (retry) timer = setTimeout(load, POLL_MS);
     };
-    setState({ kind: 'loading' });
     void load();
     return () => {
       ignore = true;
