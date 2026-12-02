@@ -32,3 +32,13 @@ $env:DB_PASSWORD = [System.Net.NetworkCredential]::new('', $secure).Password
 - CORS는 `http://localhost:5173`(Vite 기본 주소)만 허용한다.
 - 시작할 때 Flyway가 `src/main/resources/db/migration`을 적용한다. 첫 마이그레이션은 pgvector 확장을 만든다.
 - 끝나면 `Remove-Item Env:DB_PASSWORD`로 지운다.
+
+## 단계 1: 업로드·문서 API
+
+- `POST /api/uploads`(multipart, `file`), `GET /api/documents`, `GET /api/documents/{id}`, `GET /api/documents/{id}/original`. 계약은 `contract/openapi.yaml`.
+- 종류는 확장자로 판정한다: `.eml`, `.txt`(카카오톡 내보내기), `.png/.jpg/.jpeg`, `.pdf`, `.csv`. 최대 10MB. 오류: 400 `EMPTY_FILE`, 413 `FILE_TOO_LARGE`, 415 `UNSUPPORTED_TYPE`.
+- 접수하면 바로 `202`와 `UPLOADED`를 돌려주고, 읽기는 뒤에서 `PROCESSING` → `READY`/`FAILED`로 진행한다.
+- 원본은 `UPLOAD_DIR`(기본 `uploads/`, `.gitignore`에 있음)에 저장하고 DB에는 파일 이름만 둔다. 비밀 값이 아니다.
+- 입력은 `InputAdapter` 인터페이스로 받는다. 지금은 `UploadAdapter` 하나다.
+- 카톡 txt 읽기(`KakaoTxtParser`)는 PC 내보내기 형식을 흉내 낸 샘플로만 시험했다. 실제 내보내기 파일과 다르면 고친다.
+- 테스트는 `../sample-data/`의 파일을 그대로 올린다. `.eml` 30통과 카톡 3개는 모두 `READY`가 된다.
