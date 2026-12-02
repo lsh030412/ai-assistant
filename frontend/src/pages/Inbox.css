@@ -56,3 +56,8 @@
   background: #fee2e2;
   color: #991b1b;
 }
+
+.badge-check {
+  background: #fde68a;
+  margin-left: 6px;
+}

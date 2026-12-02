@@ -196,3 +196,28 @@ it('발송 버튼이 없다', async () => {
 
   expect(screen.queryByRole('button', { name: /발송|보내기|send/i })).toBeNull();
 });
+
+it('분류를 보여 주고, 확신도가 낮으면 확인 필요를 붙인다', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() =>
+      Promise.resolve(
+        Response.json({
+          items: [
+            { ...item(1), category: '견적/주문', confidence: 0.9 },
+            { ...item(2), category: '기타', confidence: 0.4 },
+            item(3, { status: 'FAILED' }),
+          ],
+          total: 3,
+        }),
+      ),
+    ),
+  );
+  renderInbox();
+
+  const rows = await screen.findAllByRole('row');
+  expect(within(rows[1]).getByText(/견적\/주문/)).toBeTruthy();
+  expect(within(rows[1]).queryByText('확인 필요')).toBeNull();
+  expect(within(rows[2]).getByText('확인 필요')).toBeTruthy();
+  expect(within(rows[3]).queryByText('확인 필요')).toBeNull();
+});

@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import {
   ApiError,
   listDocuments,
+  needsCheck,
   uploadDocument,
   type DocumentFileType,
   type DocumentPage,
@@ -177,6 +178,7 @@ export default function Inbox() {
                 <tr>
                   <th scope="col">제목</th>
                   <th scope="col">종류</th>
+                  <th scope="col">분류</th>
                   <th scope="col">상태</th>
                   <th scope="col">올린 시각</th>
                 </tr>
@@ -188,6 +190,10 @@ export default function Inbox() {
                       <Link to={`/documents/${item.id}`}>{item.title ?? item.originalFilename ?? `문서 ${item.id}`}</Link>
                     </td>
                     <td>{item.fileType ? FILE_TYPE_LABEL[item.fileType] : '-'}</td>
+                    <td>
+                      {item.category ?? '-'}
+                      {needsCheck(item.confidence) && <span className="badge badge-check">확인 필요</span>}
+                    </td>
                     <td>
                       <span className={`badge badge-${item.status.toLowerCase()}`}>{STATUS_LABEL[item.status]}</span>
                     </td>
