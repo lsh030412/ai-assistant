@@ -12,29 +12,7 @@ export interface paths {
             cookie?: never;
         };
         /** 헬스체크 */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** @example UP */
-                            status: string;
-                        };
-                    };
-                };
-            };
-        };
+        get: operations["getHealth"];
         put?: never;
         post?: never;
         delete?: never;
@@ -52,39 +30,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 파일 업로드 (.eml, 카톡 txt, 이미지, PDF, CSV) */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "multipart/form-data": {
-                        /** Format: binary */
-                        file: string;
-                    };
-                };
-            };
-            responses: {
-                /** @description 접수됨. 처리는 비동기 */
-                202: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** Format: int64 */
-                            documentId: number;
-                            status: components["schemas"]["DocumentStatus"];
-                        };
-                    };
-                };
-                400: components["responses"]["Error"];
-            };
-        };
+        /**
+         * 파일 업로드 (.eml, 카톡 txt, 이미지, PDF, CSV)
+         * @description 파일 하나를 올린다. 확장자로 종류를 판정한다: .eml, .txt(카카오톡 내보내기), .png/.jpg/.jpeg, .pdf, .csv.
+         *     최대 10MB. 접수 즉시 문서를 만들고 `UPLOADED`로 돌려준다. 같은 파일을 다시 올리면 새 문서가 생긴다(중복 제거는 Gmail 동기화에만 있다).
+         *     400 `EMPTY_FILE` 빈 파일 또는 file 항목 없음, 413 `FILE_TOO_LARGE`, 415 `UNSUPPORTED_TYPE`.
+         */
+        post: operations["uploadDocument"];
         delete?: never;
         options?: never;
         head?: never;
@@ -98,35 +50,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 문서 목록 */
-        get: {
-            parameters: {
-                query?: {
-                    status?: components["schemas"]["DocumentStatus"];
-                    category?: string;
-                    page?: number;
-                    size?: number;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            items: components["schemas"]["DocumentSummary"][];
-                            total: number;
-                        };
-                    };
-                };
-            };
-        };
+        /**
+         * 문서 목록
+         * @description 최신순(createdAt 내림차순). `total`은 필터를 적용한 전체 개수. 페이지는 0부터 시작한다.
+         */
+        get: operations["listDocuments"];
         put?: never;
         post?: never;
         delete?: never;
@@ -143,29 +71,7 @@ export interface paths {
             cookie?: never;
         };
         /** 문서 상세 (분류·요약·추출 결과·처리 모델) */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: components["parameters"]["Id"];
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["DocumentDetail"];
-                    };
-                };
-                404: components["responses"]["Error"];
-            };
-        };
+        get: operations["getDocument"];
         put?: never;
         post?: never;
         delete?: never;
@@ -181,30 +87,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 원본 파일 (이미지·PDF 열람용) */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: components["parameters"]["Id"];
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description 원본 바이너리 */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/octet-stream": string;
-                    };
-                };
-                404: components["responses"]["Error"];
-            };
-        };
+        /**
+         * 원본 파일 (이미지·PDF 열람용)
+         * @description 업로드한 원본 그대로. `hasOriginal=false`인 문서(Gmail 등)는 404.
+         */
+        get: operations["getDocumentOriginal"];
         put?: never;
         post?: never;
         delete?: never;
@@ -221,26 +108,7 @@ export interface paths {
             cookie?: never;
         };
         /** Gmail 연동 상태 */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["IntegrationStatus"];
-                    };
-                };
-            };
-        };
+        get: operations["getGmailStatus"];
         put?: never;
         post?: never;
         delete?: never;
@@ -257,28 +125,7 @@ export interface paths {
             cookie?: never;
         };
         /** Gmail OAuth 시작 (동의 화면 주소 반환) */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            authUrl: string;
-                        };
-                    };
-                };
-            };
-        };
+        get: operations["getGmailConnect"];
         put?: never;
         post?: never;
         delete?: never;
@@ -297,29 +144,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Gmail 수동 동기화 (readonly, 중복 방지) */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description 동기화 시작 */
-                202: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            fetched?: number;
-                            skippedDuplicates?: number;
-                        };
-                    };
-                };
-            };
-        };
+        post: operations["postGmailSync"];
         delete?: never;
         options?: never;
         head?: never;
@@ -334,29 +159,7 @@ export interface paths {
             cookie?: never;
         };
         /** 영수증 목록 */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            items: components["schemas"]["Receipt"][];
-                            total: number;
-                        };
-                    };
-                };
-            };
-        };
+        get: operations["getReceipts"];
         put?: never;
         post?: never;
         delete?: never;
@@ -373,56 +176,9 @@ export interface paths {
             cookie?: never;
         };
         /** 영수증 상세 */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: components["parameters"]["Id"];
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Receipt"];
-                    };
-                };
-                404: components["responses"]["Error"];
-            };
-        };
+        get: operations["getReceiptsById"];
         /** 영수증 필드 수정 */
-        put: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: components["parameters"]["Id"];
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["ReceiptUpdate"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Receipt"];
-                    };
-                };
-            };
-        };
+        put: operations["putReceiptsById"];
         post?: never;
         delete?: never;
         options?: never;
@@ -438,32 +194,7 @@ export interface paths {
             cookie?: never;
         };
         /** 승인 대기 항목 */
-        get: {
-            parameters: {
-                query?: {
-                    type?: components["schemas"]["ApprovalType"];
-                    status?: components["schemas"]["ApprovalStatus"];
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            items: components["schemas"]["ApprovalItem"][];
-                            total: number;
-                        };
-                    };
-                };
-            };
-        };
+        get: operations["getApprovals"];
         put?: never;
         post?: never;
         delete?: never;
@@ -482,28 +213,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** 승인 */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: components["parameters"]["Id"];
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApprovalItem"];
-                    };
-                };
-            };
-        };
+        post: operations["postApprovalsByIdApprove"];
         delete?: never;
         options?: never;
         head?: never;
@@ -520,38 +230,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** 수정 후 승인 (수정 전후 모두 저장) */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: components["parameters"]["Id"];
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": {
-                        bodyFinal?: string;
-                        category?: string;
-                        task?: components["schemas"]["TaskInput"];
-                        event?: components["schemas"]["EventInput"];
-                        receipt?: components["schemas"]["ReceiptUpdate"];
-                    };
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApprovalItem"];
-                    };
-                };
-            };
-        };
+        post: operations["postApprovalsByIdEdit"];
         delete?: never;
         options?: never;
         head?: never;
@@ -568,28 +247,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** 거절 */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: components["parameters"]["Id"];
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApprovalItem"];
-                    };
-                };
-            };
-        };
+        post: operations["postApprovalsByIdReject"];
         delete?: never;
         options?: never;
         head?: never;
@@ -604,29 +262,7 @@ export interface paths {
             cookie?: never;
         };
         /** 실행 이력 */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            items: components["schemas"]["ActionLog"][];
-                            total: number;
-                        };
-                    };
-                };
-            };
-        };
+        get: operations["getActions"];
         put?: never;
         post?: never;
         delete?: never;
@@ -645,29 +281,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** 되돌리기 (구글 캘린더에 쓴 일정은 구글에서도 원복) */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: components["parameters"]["Id"];
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ActionLog"];
-                    };
-                };
-                409: components["responses"]["Error"];
-            };
-        };
+        post: operations["postActionsByIdUndo"];
         delete?: never;
         options?: never;
         head?: never;
@@ -684,32 +298,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** 업무 기억에 질문 (근거 없으면 found=false) */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": {
-                        question: string;
-                    };
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["AskResponse"];
-                    };
-                };
-            };
-        };
+        post: operations["postMemoryAsk"];
         delete?: never;
         options?: never;
         head?: never;
@@ -726,33 +315,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** 자연어 명령 → 계획 생성 (실행하지 않음) */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": {
-                        /** @example 미답장 메일 정리해서 초안 만들어 줘 */
-                        command: string;
-                    };
-                };
-            };
-            responses: {
-                /** @description 계획 생성됨 (status=PLANNED) */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Plan"];
-                    };
-                };
-            };
-        };
+        post: operations["postAgentPlans"];
         delete?: never;
         options?: never;
         head?: never;
@@ -767,28 +330,7 @@ export interface paths {
             cookie?: never;
         };
         /** 계획·진행 상태 조회 */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: components["parameters"]["Id"];
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Plan"];
-                    };
-                };
-            };
-        };
+        get: operations["getAgentPlansById"];
         put?: never;
         post?: never;
         delete?: never;
@@ -807,28 +349,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** 계획 승인 후 실행 (비동기) */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: components["parameters"]["Id"];
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description 실행 시작 */
-                202: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Plan"];
-                    };
-                };
-            };
-        };
+        post: operations["postAgentPlansByIdExecute"];
         delete?: never;
         options?: never;
         head?: never;
@@ -843,29 +364,7 @@ export interface paths {
             cookie?: never;
         };
         /** 알림 목록 (우선순위 순) */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            items: components["schemas"]["Alert"][];
-                            total: number;
-                        };
-                    };
-                };
-            };
-        };
+        get: operations["getAlerts"];
         put?: never;
         post?: never;
         delete?: never;
@@ -884,35 +383,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** 알림 미루기 */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: components["parameters"]["Id"];
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": {
-                        /** Format: date-time */
-                        until: string;
-                    };
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Alert"];
-                    };
-                };
-            };
-        };
+        post: operations["postAlertsByIdSnooze"];
         delete?: never;
         options?: never;
         head?: never;
@@ -929,28 +400,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** 수동 점검 (시연용, 스케줄과 무관하게 즉시) */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            created?: number;
-                        };
-                    };
-                };
-            };
-        };
+        post: operations["postAlertsScan"];
         delete?: never;
         options?: never;
         head?: never;
@@ -965,26 +415,7 @@ export interface paths {
             cookie?: never;
         };
         /** 오늘 브리핑 */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Briefing"];
-                    };
-                };
-            };
-        };
+        get: operations["getBriefingToday"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1001,29 +432,7 @@ export interface paths {
             cookie?: never;
         };
         /** 말투 규칙 목록 */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            items: components["schemas"]["StyleRule"][];
-                            total: number;
-                        };
-                    };
-                };
-            };
-        };
+        get: operations["getStyleRules"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1041,57 +450,10 @@ export interface paths {
         };
         get?: never;
         /** 규칙 수정·활성/비활성 */
-        put: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: components["parameters"]["Id"];
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": {
-                        text?: string;
-                        active?: boolean;
-                    };
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["StyleRule"];
-                    };
-                };
-            };
-        };
+        put: operations["putStyleRulesById"];
         post?: never;
         /** 규칙 삭제 (이후 초안에 쓰이지 않음) */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: components["parameters"]["Id"];
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description 삭제됨 */
-                204: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        delete: operations["deleteStyleRulesById"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1105,58 +467,10 @@ export interface paths {
             cookie?: never;
         };
         /** 일정 조회 (기간 필터) */
-        get: {
-            parameters: {
-                query?: {
-                    from?: string;
-                    to?: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            items: components["schemas"]["Event"][];
-                            total: number;
-                        };
-                    };
-                };
-            };
-        };
+        get: operations["getEvents"];
         put?: never;
         /** 일정 직접 추가 (사용자 입력은 승인함을 거치지 않음) */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["EventInput"];
-                };
-            };
-            responses: {
-                /** @description 생성됨. conflicts에 겹치는 일정이 담김 */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Event"];
-                    };
-                };
-            };
-        };
+        post: operations["postEvents"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1172,54 +486,10 @@ export interface paths {
         };
         get?: never;
         /** 일정 수정 */
-        put: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: components["parameters"]["Id"];
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["EventInput"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Event"];
-                    };
-                };
-            };
-        };
+        put: operations["putEventsById"];
         post?: never;
         /** 일정 삭제 */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: components["parameters"]["Id"];
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description 삭제됨 */
-                204: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        delete: operations["deleteEventsById"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1233,57 +503,10 @@ export interface paths {
             cookie?: never;
         };
         /** 할 일 조회 */
-        get: {
-            parameters: {
-                query?: {
-                    done?: boolean;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            items: components["schemas"]["Task"][];
-                            total: number;
-                        };
-                    };
-                };
-            };
-        };
+        get: operations["getTasks"];
         put?: never;
         /** 할 일 직접 추가 */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["TaskInput"];
-                };
-            };
-            responses: {
-                /** @description 생성됨 */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Task"];
-                    };
-                };
-            };
-        };
+        post: operations["postTasks"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1299,54 +522,10 @@ export interface paths {
         };
         get?: never;
         /** 할 일 수정·완료 처리 */
-        put: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: components["parameters"]["Id"];
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["TaskInput"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Task"];
-                    };
-                };
-            };
-        };
+        put: operations["putTasksById"];
         post?: never;
         /** 할 일 삭제 */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: components["parameters"]["Id"];
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description 삭제됨 */
-                204: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        delete: operations["deleteTasksById"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1360,37 +539,7 @@ export interface paths {
             cookie?: never;
         };
         /** 빈 시간 후보 */
-        get: {
-            parameters: {
-                query: {
-                    minutes: number;
-                    from?: string;
-                    to?: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            items: {
-                                /** Format: date-time */
-                                start: string;
-                                /** Format: date-time */
-                                end: string;
-                            }[];
-                        };
-                    };
-                };
-            };
-        };
+        get: operations["getCalendarFreeSlots"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1407,26 +556,7 @@ export interface paths {
             cookie?: never;
         };
         /** 구글 캘린더 연동 상태 */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["IntegrationStatus"];
-                    };
-                };
-            };
-        };
+        get: operations["getCalendarGoogleStatus"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1445,28 +575,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** 구글 캘린더 OAuth 시작 (calendar.events 범위, 전용 캘린더만 사용) */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            authUrl: string;
-                        };
-                    };
-                };
-            };
-        };
+        post: operations["postCalendarGoogleConnect"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1483,30 +592,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** 수동 동기화. 가져오기는 즉시, 내보내기는 자율 단계 설정을 따라 승인함에 쌓일 수 있음 */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            imported?: number;
-                            exportedOrPending?: number;
-                            skippedDuplicates?: number;
-                        };
-                    };
-                };
-            };
-        };
+        post: operations["postCalendarGoogleSync"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1521,26 +607,7 @@ export interface paths {
             cookie?: never;
         };
         /** .ics 내보내기 */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description iCalendar 파일 */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/calendar": string;
-                    };
-                };
-            };
-        };
+        get: operations["getCalendarExportIcs"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1559,36 +626,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** .ics 가져오기 */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "multipart/form-data": {
-                        /** Format: binary */
-                        file: string;
-                    };
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            imported?: number;
-                            skippedDuplicates?: number;
-                        };
-                    };
-                };
-            };
-        };
+        post: operations["postCalendarImportIcs"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1603,51 +641,9 @@ export interface paths {
             cookie?: never;
         };
         /** 작업 유형별 자율 단계 조회 */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["AutonomySettings"];
-                    };
-                };
-            };
-        };
+        get: operations["getSettingsAutonomy"];
         /** 자율 단계 변경 */
-        put: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["AutonomySettings"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["AutonomySettings"];
-                    };
-                };
-            };
-        };
+        put: operations["putSettingsAutonomy"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1663,51 +659,9 @@ export interface paths {
             cookie?: never;
         };
         /** 모델 모드 조회 */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ModelSettings"];
-                    };
-                };
-            };
-        };
+        get: operations["getSettingsModel"];
         /** 모델 모드 변경 (다음 호출부터 적용) */
-        put: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["ModelSettings"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ModelSettings"];
-                    };
-                };
-            };
-        };
+        put: operations["putSettingsModel"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1723,29 +677,7 @@ export interface paths {
             cookie?: never;
         };
         /** 외부 전송 로그 */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            items: components["schemas"]["LlmCallLog"][];
-                            total: number;
-                        };
-                    };
-                };
-            };
-        };
+        get: operations["getLlmLogs"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1759,14 +691,22 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         Error: {
-            /** @example NOT_FOUND */
+            /**
+             * @description 예 NOT_FOUND, EMPTY_FILE, FILE_TOO_LARGE, UNSUPPORTED_TYPE, CONFLICT
+             * @example NOT_FOUND
+             */
             code: string;
             message: string;
             detail?: {
                 [key: string]: unknown;
             };
         };
-        /** @enum {string} */
+        /**
+         * @description UPLOADED(접수, 저장됨) → PROCESSING(처리 중) → READY(처리 끝) 또는 FAILED(`failureReason`에 사유).
+         *     단계 1에는 이해 파이프라인이 없다. 저장과 텍스트 읽기가 끝나면 READY, 읽기에 실패하면 FAILED가 되고, 이때 category·summary·confidence는 비어 있다.
+         *     단계 2부터는 파이프라인이 끝나야 READY가 된다. 처리 중인 문서는 클라이언트가 폴링으로 확인한다.
+         * @enum {string}
+         */
         DocumentStatus: "UPLOADED" | "PROCESSING" | "READY" | "FAILED";
         /**
          * @description 초기 7개 카테고리
@@ -1775,12 +715,26 @@ export interface components {
         Category: "견적/주문" | "결제/정산" | "일정/약속" | "문의/요청" | "서류/증빙" | "공지/광고" | "기타";
         /** @enum {string} */
         ProcessedModel: "cloud" | "local";
+        /** @enum {string} */
+        DocumentFileType: "eml" | "kakao_txt" | "image" | "pdf" | "csv";
         DocumentSummary: {
             /** Format: int64 */
             id: number;
-            /** @enum {string} */
+            /**
+             * @description 입력 경로. 올린 .eml·이미지·PDF·CSV는 upload, 올린 카톡 txt는 kakao_txt, Gmail 동기화는 gmail
+             * @enum {string}
+             */
             source: "upload" | "gmail" | "kakao_txt";
+            fileType?: components["schemas"]["DocumentFileType"];
+            /** @description 업로드한 파일 이름. Gmail 문서는 없음 */
+            originalFilename?: string | null;
+            /** @description 메일은 제목, 그 외는 파일 이름 */
             title?: string;
+            /**
+             * Format: date-time
+             * @description 메일의 Date, 카톡 대화의 마지막 메시지 시각. 없으면 null. "다음 주 금요일" 같은 상대 날짜를 계산하는 기준이다.
+             */
+            receivedAt?: string | null;
             status: components["schemas"]["DocumentStatus"];
             category?: components["schemas"]["Category"];
             /** Format: float */
@@ -1789,8 +743,14 @@ export interface components {
             createdAt: string;
         };
         DocumentDetail: components["schemas"]["DocumentSummary"] & {
-            summary?: string;
-            rawText?: string;
+            /** @description 메일 보낸 사람(표시 이름 포함). 카톡은 대화방 이름 */
+            sender?: string | null;
+            summary?: string | null;
+            /**
+             * @description 읽어 낸 원문 텍스트. 메일은 머리말(보낸 사람·받는 사람·제목·날짜)과 본문, 카톡·CSV는 파일 전체, PDF는 텍스트 층이 있을 때만.
+             *     이미지는 OCR(단계 3) 전까지 null.
+             */
+            rawText?: string | null;
             hasOriginal?: boolean;
             processedBy?: components["schemas"]["ProcessedModel"];
             failureReason?: string | null;
@@ -2058,4 +1018,1134 @@ export interface components {
     pathItems: never;
 }
 export type $defs = Record<string, never>;
-export type operations = Record<string, never>;
+export interface operations {
+    getHealth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example UP */
+                        status: string;
+                    };
+                };
+            };
+        };
+    };
+    uploadDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 접수됨. 처리는 비동기 */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: int64 */
+                        documentId: number;
+                        status: components["schemas"]["DocumentStatus"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+        };
+    };
+    listDocuments: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["DocumentStatus"];
+                category?: components["schemas"]["Category"];
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["DocumentSummary"][];
+                        total: number;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+        };
+    };
+    getDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentDetail"];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    getDocumentOriginal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 원본 바이너리 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    getGmailStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationStatus"];
+                };
+            };
+        };
+    };
+    getGmailConnect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        authUrl: string;
+                    };
+                };
+            };
+        };
+    };
+    postGmailSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 동기화 시작 */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        fetched?: number;
+                        skippedDuplicates?: number;
+                    };
+                };
+            };
+        };
+    };
+    getReceipts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Receipt"][];
+                        total: number;
+                    };
+                };
+            };
+        };
+    };
+    getReceiptsById: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Receipt"];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    putReceiptsById: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceiptUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Receipt"];
+                };
+            };
+        };
+    };
+    getApprovals: {
+        parameters: {
+            query?: {
+                type?: components["schemas"]["ApprovalType"];
+                status?: components["schemas"]["ApprovalStatus"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["ApprovalItem"][];
+                        total: number;
+                    };
+                };
+            };
+        };
+    };
+    postApprovalsByIdApprove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalItem"];
+                };
+            };
+        };
+    };
+    postApprovalsByIdEdit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    bodyFinal?: string;
+                    category?: string;
+                    task?: components["schemas"]["TaskInput"];
+                    event?: components["schemas"]["EventInput"];
+                    receipt?: components["schemas"]["ReceiptUpdate"];
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalItem"];
+                };
+            };
+        };
+    };
+    postApprovalsByIdReject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalItem"];
+                };
+            };
+        };
+    };
+    getActions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["ActionLog"][];
+                        total: number;
+                    };
+                };
+            };
+        };
+    };
+    postActionsByIdUndo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionLog"];
+                };
+            };
+            409: components["responses"]["Error"];
+        };
+    };
+    postMemoryAsk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    question: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskResponse"];
+                };
+            };
+        };
+    };
+    postAgentPlans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @example 미답장 메일 정리해서 초안 만들어 줘 */
+                    command: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 계획 생성됨 (status=PLANNED) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Plan"];
+                };
+            };
+        };
+    };
+    getAgentPlansById: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Plan"];
+                };
+            };
+        };
+    };
+    postAgentPlansByIdExecute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 실행 시작 */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Plan"];
+                };
+            };
+        };
+    };
+    getAlerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Alert"][];
+                        total: number;
+                    };
+                };
+            };
+        };
+    };
+    postAlertsByIdSnooze: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date-time */
+                    until: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Alert"];
+                };
+            };
+        };
+    };
+    postAlertsScan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        created?: number;
+                    };
+                };
+            };
+        };
+    };
+    getBriefingToday: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Briefing"];
+                };
+            };
+        };
+    };
+    getStyleRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["StyleRule"][];
+                        total: number;
+                    };
+                };
+            };
+        };
+    };
+    putStyleRulesById: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    text?: string;
+                    active?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StyleRule"];
+                };
+            };
+        };
+    };
+    deleteStyleRulesById: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 삭제됨 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getEvents: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Event"][];
+                        total: number;
+                    };
+                };
+            };
+        };
+    };
+    postEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventInput"];
+            };
+        };
+        responses: {
+            /** @description 생성됨. conflicts에 겹치는 일정이 담김 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Event"];
+                };
+            };
+        };
+    };
+    putEventsById: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Event"];
+                };
+            };
+        };
+    };
+    deleteEventsById: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 삭제됨 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getTasks: {
+        parameters: {
+            query?: {
+                done?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Task"][];
+                        total: number;
+                    };
+                };
+            };
+        };
+    };
+    postTasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskInput"];
+            };
+        };
+        responses: {
+            /** @description 생성됨 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+        };
+    };
+    putTasksById: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+        };
+    };
+    deleteTasksById: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 삭제됨 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getCalendarFreeSlots: {
+        parameters: {
+            query: {
+                minutes: number;
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** Format: date-time */
+                            start: string;
+                            /** Format: date-time */
+                            end: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    getCalendarGoogleStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationStatus"];
+                };
+            };
+        };
+    };
+    postCalendarGoogleConnect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        authUrl: string;
+                    };
+                };
+            };
+        };
+    };
+    postCalendarGoogleSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        imported?: number;
+                        exportedOrPending?: number;
+                        skippedDuplicates?: number;
+                    };
+                };
+            };
+        };
+    };
+    getCalendarExportIcs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description iCalendar 파일 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/calendar": string;
+                };
+            };
+        };
+    };
+    postCalendarImportIcs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        imported?: number;
+                        skippedDuplicates?: number;
+                    };
+                };
+            };
+        };
+    };
+    getSettingsAutonomy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutonomySettings"];
+                };
+            };
+        };
+    };
+    putSettingsAutonomy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AutonomySettings"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutonomySettings"];
+                };
+            };
+        };
+    };
+    getSettingsModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelSettings"];
+                };
+            };
+        };
+    };
+    putSettingsModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelSettings"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelSettings"];
+                };
+            };
+        };
+    };
+    getLlmLogs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["LlmCallLog"][];
+                        total: number;
+                    };
+                };
+            };
+        };
+    };
+}
