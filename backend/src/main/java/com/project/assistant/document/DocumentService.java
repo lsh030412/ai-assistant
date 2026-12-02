@@ -10,6 +10,8 @@ import java.util.concurrent.Executors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -59,6 +61,15 @@ public class DocumentService {
 	@PreDestroy
 	void shutdown() {
 		worker.shutdown();
+	}
+
+	/** 서버가 꺼지는 바람에 읽기가 끝나지 않은 문서(UPLOADED, PROCESSING)를 다시 처리한다. */
+	@EventListener(ApplicationReadyEvent.class)
+	void recoverPending() {
+		for (Document document : repository.findByStatusIn(List.of(DocumentStatus.UPLOADED, DocumentStatus.PROCESSING))) {
+			long id = document.getId();
+			worker.execute(() -> process(id));
+		}
 	}
 
 	/** 접수: 원본을 저장하고 UPLOADED 문서를 만든 뒤, 읽기는 뒤에서 진행한다. */
