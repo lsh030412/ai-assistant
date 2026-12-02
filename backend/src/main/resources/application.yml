@@ -10,6 +10,21 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: none
+  servlet:
+    multipart:
+      # 계약: 파일 최대 10MB. 정확히 10MB는 허용하고, 넘으면 413 FILE_TOO_LARGE.
+      max-file-size: 10MB
+      max-request-size: 11MB
+  jackson:
+    # 값이 없는 필드는 응답에서 뺀다 (계약의 선택 필드).
+    default-property-inclusion: non_null
 
 server:
   port: 18080
+  tomcat:
+    # 한도를 넘은 업로드에도 413 응답을 끝까지 돌려주기 위해 넘친 본문을 읽어 버리는 상한
+    max-swallow-size: 20MB
+
+app:
+  # 원본 파일을 저장하는 폴더 (저장소 밖 로컬 폴더, .gitignore에 uploads/ 있음)
+  upload-dir: ${UPLOAD_DIR:uploads}
