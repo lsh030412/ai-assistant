@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: AI 업무 비서 API (프로젝트명 미정)
-  version: 0.2.0
+  version: 0.3.0
   description: |
     프론트와 백엔드의 단일 접점. 변경은 사용자 승인 후에만 한다.
 
@@ -10,6 +10,7 @@ info:
     - 0.1.1 (2026-12-01): Briefing.text 설명의 YAML 따옴표 누락 수정 (API 형태 변화 없음).
     - 0.1.2 (2026-12-01): 로컬 백엔드 기본 포트를 8080에서 18080으로 변경 (경로·요청·응답 형태 변화 없음).
     - 0.2.0 (2026-12-02): 단계 1(입력·저장) 확정. 문서 필드 추가(fileType, originalFilename, receivedAt, sender), 상태 전이와 업로드 규칙 명시, 업로드·문서 경로의 오류 응답 추가, 모든 작업에 operationId 추가. 기존 필드는 그대로이고 추가 필드는 모두 선택.
+    - 0.3.0 (2026-12-02): 단계 2(이해 파이프라인) 확정. 일정 시각의 시간대·종일 표기 규칙 명시(Event), 문서 상세에 warnings 추가, Entity에 value 추가, confidence 범위(0~1) 명시, 처리에 실패한 문서를 다시 처리하는 POST /api/documents/{id}/reprocess 추가. 기존 필드는 그대로이고 추가 항목은 모두 선택.
 
     공통 규칙
     - JSON, UTF-8, 날짜시간은 ISO-8601 문자열 (날짜만이면 YYYY-MM-DD)
@@ -134,6 +135,29 @@ paths:
             application/octet-stream:
               schema: { type: string, format: binary }
         '404': { $ref: '#/components/responses/Error' }
+  /api/documents/{id}/reprocess:
+    post:
+      operationId: reprocessDocument
+      tags: [input]
+      summary: 문서 다시 처리
+      description: |
+        FAILED 문서를 다시 처리한다(호출 한도 초과 등으로 실패했을 때). 접수하면 문서를 `UPLOADED`로 되돌리고 202를 돌려준다.
+        이전 처리의 분류·요약·추출 결과와 `failureReason`은 지워지고, 사용자가 만든 항목(origin=manual)은 그대로다.
+        FAILED가 아닌 문서는 409 `CONFLICT`.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '202':
+          description: 접수됨. 처리는 비동기
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [documentId, status]
+                properties:
+                  documentId: { type: integer, format: int64 }
+                  status: { $ref: '#/components/schemas/DocumentStatus' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
   /api/gmail/status:
     get:
       operationId: getGmailStatus
@@ -838,8 +862,9 @@ components:
       type: string
       description: |
         UPLOADED(접수, 저장됨) → PROCESSING(처리 중) → READY(처리 끝) 또는 FAILED(`failureReason`에 사유).
-        단계 1에는 이해 파이프라인이 없다. 저장과 텍스트 읽기가 끝나면 READY, 읽기에 실패하면 FAILED가 되고, 이때 category·summary·confidence는 비어 있다.
-        단계 2부터는 파이프라인이 끝나야 READY가 된다. 처리 중인 문서는 클라이언트가 폴링으로 확인한다.
+        텍스트 읽기, 분류·요약, 추출(단계 2)까지 모두 끝나야 READY가 된다. 어느 단계든 실패하면 FAILED이고 `failureReason`에 사유(예: 호출 한도 초과, 형식 오류)를 적는다.
+        FAILED 문서는 `POST /api/documents/{id}/reprocess`로 다시 처리한다. 처리 중인 문서는 클라이언트가 폴링으로 확인한다.
+        읽기만 끝나고 분류·추출이 실패한 경우처럼 일부 결과가 있을 수 있으나, FAILED 문서의 category·summary·tasks·events·entities는 신뢰하지 않고 비워서 돌려준다.
       enum: [UPLOADED, PROCESSING, READY, FAILED]
     Category:
       type: string
@@ -872,7 +897,12 @@ components:
           description: 메일의 Date, 카톡 대화의 마지막 메시지 시각. 없으면 null. "다음 주 금요일" 같은 상대 날짜를 계산하는 기준이다.
         status: { $ref: '#/components/schemas/DocumentStatus' }
         category: { $ref: '#/components/schemas/Category' }
-        confidence: { type: number, format: float }
+        confidence:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+          description: 분류 확신도. 기준값보다 낮으면 사람이 분류를 고른다(승인함 category 항목). 기준값은 서버 설정
         createdAt: { type: string, format: date-time }
     DocumentDetail:
       allOf:
@@ -880,7 +910,7 @@ components:
         - type: object
           properties:
             sender: { type: string, nullable: true, description: 메일 보낸 사람(표시 이름 포함). 카톡은 대화방 이름 }
-            summary: { type: string, nullable: true }
+            summary: { type: string, nullable: true, description: 한 줄 요약(1~2문장) }
             rawText:
               type: string
               nullable: true
@@ -892,21 +922,36 @@ components:
             failureReason: { type: string, nullable: true }
             tasks:
               type: array
+              description: 이 문서에서 AI가 뽑은 할 일(origin=ai). 근거(evidence)가 원문에 없는 항목은 저장하지 않는다
               items: { $ref: '#/components/schemas/Task' }
             events:
               type: array
+              description: 이 문서에서 AI가 뽑은 일정(origin=ai). 근거가 원문에 없는 항목은 저장하지 않는다
               items: { $ref: '#/components/schemas/Event' }
             entities:
               type: array
+              description: 이 문서에서 나온 거래처·금액 등. 표기가 달라도 같은 거래처는 같은 id로 통합된다
               items: { $ref: '#/components/schemas/Entity' }
+            warnings:
+              type: array
+              description: 처리 중 걸러낸 항목과 사유(예 근거 없음, 날짜 형식 오류). 걸러낸 항목은 저장되지 않는다
+              items:
+                type: object
+                required: [field, reason]
+                properties:
+                  field: { type: string, example: tasks }
+                  reason: { type: string }
             receiptId: { type: integer, format: int64, nullable: true }
     Entity:
       type: object
       required: [id, name, type]
       properties:
         id: { type: integer, format: int64 }
-        name: { type: string }
+        name:
+          type: string
+          description: 통합된 이름(거래처는 대표 표기). 금액은 원문 표기(예 850원)
         type: { type: string, enum: [company, person, amount, date, item] }
+        value: { type: integer, format: int64, nullable: true, description: 금액(type=amount)일 때 원 단위 숫자 }
         aliases:
           type: array
           items: { type: string }
@@ -937,16 +982,24 @@ components:
           properties:
             id: { type: integer, format: int64 }
             origin: { type: string, enum: [manual, ai] }
-            evidence: { type: string, nullable: true }
+            evidence: { type: string, nullable: true, description: 원문 근거. origin=ai이면 항상 있고 원문에 그대로 있는 문장이다 }
             sourceDocumentId: { type: integer, format: int64, nullable: true }
     EventInput:
       type: object
       required: [title, start]
       properties:
         title: { type: string }
-        start: { type: string, format: date-time }
-        end: { type: string, format: date-time, nullable: true }
-        allDay: { type: boolean, default: false }
+        start:
+          type: string
+          format: date-time
+          description: |
+            시간대 오프셋을 포함한다. 한국 시간이면 `2026-12-15T14:00:00+09:00`.
+            종일 일정(allDay=true)은 시각을 00:00:00으로 두고 날짜 부분만 의미가 있다(`2026-12-15T00:00:00+09:00`).
+        end: { type: string, format: date-time, nullable: true, description: 시작과 같은 규칙. 종일 일정의 끝날은 마지막 날 00:00:00 }
+        allDay:
+          type: boolean
+          default: false
+          description: 시각 없이 날짜만 정해진 일정 (예 오전만 적힌 일정, 종일)
         location: { type: string, nullable: true }
         note: { type: string, nullable: true }
     Event:
@@ -957,7 +1010,7 @@ components:
           properties:
             id: { type: integer, format: int64 }
             origin: { type: string, enum: [manual, ai, google] }
-            evidence: { type: string, nullable: true }
+            evidence: { type: string, nullable: true, description: 원문 근거. origin=ai이면 항상 있고 원문에 그대로 있는 문장이다 }
             sourceDocumentId: { type: integer, format: int64, nullable: true }
             googleEventId: { type: string, nullable: true }
             syncState:

@@ -100,6 +100,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/documents/{id}/reprocess": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 문서 다시 처리
+         * @description FAILED 문서를 다시 처리한다(호출 한도 초과 등으로 실패했을 때). 접수하면 문서를 `UPLOADED`로 되돌리고 202를 돌려준다.
+         *     이전 처리의 분류·요약·추출 결과와 `failureReason`은 지워지고, 사용자가 만든 항목(origin=manual)은 그대로다.
+         *     FAILED가 아닌 문서는 409 `CONFLICT`.
+         */
+        post: operations["reprocessDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/gmail/status": {
         parameters: {
             query?: never;
@@ -703,8 +725,9 @@ export interface components {
         };
         /**
          * @description UPLOADED(접수, 저장됨) → PROCESSING(처리 중) → READY(처리 끝) 또는 FAILED(`failureReason`에 사유).
-         *     단계 1에는 이해 파이프라인이 없다. 저장과 텍스트 읽기가 끝나면 READY, 읽기에 실패하면 FAILED가 되고, 이때 category·summary·confidence는 비어 있다.
-         *     단계 2부터는 파이프라인이 끝나야 READY가 된다. 처리 중인 문서는 클라이언트가 폴링으로 확인한다.
+         *     텍스트 읽기, 분류·요약, 추출(단계 2)까지 모두 끝나야 READY가 된다. 어느 단계든 실패하면 FAILED이고 `failureReason`에 사유(예: 호출 한도 초과, 형식 오류)를 적는다.
+         *     FAILED 문서는 `POST /api/documents/{id}/reprocess`로 다시 처리한다. 처리 중인 문서는 클라이언트가 폴링으로 확인한다.
+         *     읽기만 끝나고 분류·추출이 실패한 경우처럼 일부 결과가 있을 수 있으나, FAILED 문서의 category·summary·tasks·events·entities는 신뢰하지 않고 비워서 돌려준다.
          * @enum {string}
          */
         DocumentStatus: "UPLOADED" | "PROCESSING" | "READY" | "FAILED";
@@ -737,7 +760,10 @@ export interface components {
             receivedAt?: string | null;
             status: components["schemas"]["DocumentStatus"];
             category?: components["schemas"]["Category"];
-            /** Format: float */
+            /**
+             * Format: float
+             * @description 분류 확신도. 기준값보다 낮으면 사람이 분류를 고른다(승인함 category 항목). 기준값은 서버 설정
+             */
             confidence?: number;
             /** Format: date-time */
             createdAt: string;
@@ -745,6 +771,7 @@ export interface components {
         DocumentDetail: components["schemas"]["DocumentSummary"] & {
             /** @description 메일 보낸 사람(표시 이름 포함). 카톡은 대화방 이름 */
             sender?: string | null;
+            /** @description 한 줄 요약(1~2문장) */
             summary?: string | null;
             /**
              * @description 읽어 낸 원문 텍스트. 메일은 머리말(보낸 사람·받는 사람·제목·날짜)과 본문, 카톡·CSV는 파일 전체, PDF는 텍스트 층이 있을 때만.
@@ -754,18 +781,33 @@ export interface components {
             hasOriginal?: boolean;
             processedBy?: components["schemas"]["ProcessedModel"];
             failureReason?: string | null;
+            /** @description 이 문서에서 AI가 뽑은 할 일(origin=ai). 근거(evidence)가 원문에 없는 항목은 저장하지 않는다 */
             tasks?: components["schemas"]["Task"][];
+            /** @description 이 문서에서 AI가 뽑은 일정(origin=ai). 근거가 원문에 없는 항목은 저장하지 않는다 */
             events?: components["schemas"]["Event"][];
+            /** @description 이 문서에서 나온 거래처·금액 등. 표기가 달라도 같은 거래처는 같은 id로 통합된다 */
             entities?: components["schemas"]["Entity"][];
+            /** @description 처리 중 걸러낸 항목과 사유(예 근거 없음, 날짜 형식 오류). 걸러낸 항목은 저장되지 않는다 */
+            warnings?: {
+                /** @example tasks */
+                field: string;
+                reason: string;
+            }[];
             /** Format: int64 */
             receiptId?: number | null;
         };
         Entity: {
             /** Format: int64 */
             id: number;
+            /** @description 통합된 이름(거래처는 대표 표기). 금액은 원문 표기(예 850원) */
             name: string;
             /** @enum {string} */
             type: "company" | "person" | "amount" | "date" | "item";
+            /**
+             * Format: int64
+             * @description 금액(type=amount)일 때 원 단위 숫자
+             */
+            value?: number | null;
             aliases?: string[];
             evidence?: string;
             /** Format: int64 */
@@ -790,17 +832,28 @@ export interface components {
             id: number;
             /** @enum {string} */
             origin: "manual" | "ai";
+            /** @description 원문 근거. origin=ai이면 항상 있고 원문에 그대로 있는 문장이다 */
             evidence?: string | null;
             /** Format: int64 */
             sourceDocumentId?: number | null;
         };
         EventInput: {
             title: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description 시간대 오프셋을 포함한다. 한국 시간이면 `2026-12-15T14:00:00+09:00`.
+             *     종일 일정(allDay=true)은 시각을 00:00:00으로 두고 날짜 부분만 의미가 있다(`2026-12-15T00:00:00+09:00`).
+             */
             start: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description 시작과 같은 규칙. 종일 일정의 끝날은 마지막 날 00:00:00
+             */
             end?: string | null;
-            /** @default false */
+            /**
+             * @description 시각 없이 날짜만 정해진 일정 (예 오전만 적힌 일정, 종일)
+             * @default false
+             */
             allDay: boolean;
             location?: string | null;
             note?: string | null;
@@ -810,6 +863,7 @@ export interface components {
             id: number;
             /** @enum {string} */
             origin: "manual" | "ai" | "google";
+            /** @description 원문 근거. origin=ai이면 항상 있고 원문에 그대로 있는 문장이다 */
             evidence?: string | null;
             /** Format: int64 */
             sourceDocumentId?: number | null;
@@ -1149,6 +1203,34 @@ export interface operations {
                 };
             };
             404: components["responses"]["Error"];
+        };
+    };
+    reprocessDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 접수됨. 처리는 비동기 */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: int64 */
+                        documentId: number;
+                        status: components["schemas"]["DocumentStatus"];
+                    };
+                };
+            };
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     getGmailStatus: {
