@@ -1,5 +1,6 @@
 import { NavLink, Route, Routes } from 'react-router';
 import HealthStatus from './pages/HealthStatus';
+import Inbox from './pages/Inbox';
 import Placeholder from './pages/Placeholder';
 
 const pages = [
@@ -24,9 +25,12 @@ export default function App() {
       </nav>
       <main>
         <Routes>
-          {pages.map(({ path, title }) => (
-            <Route key={path} path={path} element={<Placeholder title={title} />} />
-          ))}
+          <Route path="/" element={<Inbox />} />
+          {pages
+            .filter(({ path }) => path !== '/')
+            .map(({ path, title }) => (
+              <Route key={path} path={path} element={<Placeholder title={title} />} />
+            ))}
           <Route path="/documents/:id" element={<Placeholder title="문서 상세" />} />
           <Route path="*" element={<h1>페이지를 찾을 수 없습니다</h1>} />
         </Routes>

@@ -41,20 +41,41 @@ it('발송 버튼이 없다', () => {
   expect(screen.queryByRole('button', { name: /발송|보내기|send/i })).toBeNull();
 });
 
+// 경로별로 응답을 돌려주는 가짜 fetch. 호출마다 새 Response를 만든다.
+function routeFetch(routes: Record<string, () => Response | Promise<Response>>) {
+  return vi.fn((input: RequestInfo | URL) => {
+    const path = new URL(String(input)).pathname;
+    const handler = routes[path];
+    return handler ? Promise.resolve(handler()) : Promise.reject(new Error(`예상하지 못한 호출: ${path}`));
+  });
+}
+
+const emptyList = () => Response.json({ items: [], total: 0 });
+
 it('서버 상태를 확인하는 동안 로딩을 보여 준 뒤 UP을 보여 준다', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ status: 'UP' })));
-  renderAt('/');
+  vi.stubGlobal(
+    'fetch',
+    routeFetch({ '/api/health': () => Response.json({ status: 'UP' }), '/api/documents': emptyList }),
+  );
+  renderAt('/approvals');
   expect(screen.getByRole('status').textContent).toBe('서버 상태 확인 중…');
   expect(await screen.findByText('서버 상태: UP')).toBeTruthy();
 });
 
 it('서버에 연결하지 못하면 오류를 보여 주고 다시 확인할 수 있다', async () => {
-  const fetchMock = vi
-    .fn()
-    .mockRejectedValueOnce(new TypeError('Failed to fetch'))
-    .mockResolvedValue(Response.json({ status: 'UP' }));
-  vi.stubGlobal('fetch', fetchMock);
-  renderAt('/');
+  let healthCalls = 0;
+  vi.stubGlobal(
+    'fetch',
+    routeFetch({
+      '/api/health': () => {
+        healthCalls += 1;
+        if (healthCalls === 1) throw new TypeError('Failed to fetch');
+        return Response.json({ status: 'UP' });
+      },
+      '/api/documents': emptyList,
+    }),
+  );
+  renderAt('/approvals');
 
   expect((await screen.findByRole('alert')).textContent).toContain('Failed to fetch');
   screen.getByRole('button', { name: '다시 확인' }).click();

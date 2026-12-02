@@ -1,0 +1,58 @@
+.dropzone {
+  border: 2px dashed #999;
+  border-radius: 8px;
+  padding: 16px;
+  margin: 8px 0;
+}
+
+.dropzone.dragging {
+  border-color: #2563eb;
+  background: #eff6ff;
+}
+
+.hint {
+  color: #555;
+  font-size: 0.9em;
+}
+
+.failures {
+  color: #b91c1c;
+}
+
+.documents {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.documents th,
+.documents td {
+  border-bottom: 1px solid #ddd;
+  padding: 6px 8px;
+  text-align: left;
+}
+
+.badge {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 1px 10px;
+  font-size: 0.85em;
+  background: #e5e7eb;
+  color: #111;
+}
+
+.badge-uploaded {
+  background: #e0e7ff;
+}
+
+.badge-processing {
+  background: #fef3c7;
+}
+
+.badge-ready {
+  background: #dcfce7;
+}
+
+.badge-failed {
+  background: #fee2e2;
+  color: #991b1b;
+}

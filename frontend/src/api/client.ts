@@ -23,8 +23,11 @@ function apiBase(): string {
   return base.replace(/\/+$/, '');
 }
 
-async function getJson<T>(path: keyof paths): Promise<T> {
-  const response = await fetch(`${apiBase()}${path}`, { headers: { Accept: 'application/json' } });
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${apiBase()}${path}`, {
+    ...init,
+    headers: { Accept: 'application/json', ...init?.headers },
+  });
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as ErrorBody | null;
     throw new ApiError(response.status, body);
@@ -32,4 +35,23 @@ async function getJson<T>(path: keyof paths): Promise<T> {
   return (await response.json()) as T;
 }
 
-export const getHealth = () => getJson<Health>('/api/health');
+export const getHealth = () => request<Health>('/api/health');
+
+export type DocumentSummary = components['schemas']['DocumentSummary'];
+export type DocumentStatus = components['schemas']['DocumentStatus'];
+export type DocumentFileType = components['schemas']['DocumentFileType'];
+export type DocumentPage =
+  paths['/api/documents']['get']['responses'][200]['content']['application/json'];
+export type UploadResult =
+  paths['/api/uploads']['post']['responses'][202]['content']['application/json'];
+
+/** 최신순 문서 목록 */
+export const listDocuments = (size = 50) => request<DocumentPage>(`/api/documents?size=${size}`);
+
+/** 파일 하나를 올린다. 접수되면 UPLOADED 상태의 문서 번호를 돌려준다. */
+export function uploadDocument(file: File): Promise<UploadResult> {
+  const form = new FormData();
+  form.append('file', file);
+  // Content-Type은 브라우저가 경계 문자열과 함께 정한다.
+  return request<UploadResult>('/api/uploads', { method: 'POST', body: form });
+}
