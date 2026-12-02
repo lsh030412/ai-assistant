@@ -4,11 +4,13 @@ on:
   pull_request:
     paths:
       - 'frontend/**'
+      - 'contract/**'
       - '.github/workflows/frontend.yml'
   push:
     branches: [main]
     paths:
       - 'frontend/**'
+      - 'contract/**'
       - '.github/workflows/frontend.yml'
 
 permissions:
@@ -56,6 +58,17 @@ jobs:
         if: steps.project.outputs.present == 'true'
         working-directory: frontend
         run: npm ci
+
+      # 계약이 바뀌었는데 생성 타입(schema.d.ts)을 다시 만들지 않았으면 실패한다.
+      - name: Check generated API types are up to date
+        if: steps.project.outputs.present == 'true'
+        working-directory: frontend
+        run: |
+          npm run gen:api
+          git diff --exit-code -- src/api/schema.d.ts || {
+            echo "::error title=frontend::contract/openapi.yaml과 src/api/schema.d.ts가 어긋납니다. frontend에서 npm run gen:api를 실행해 함께 커밋하세요."
+            exit 1
+          }
 
       - name: Lint
         if: steps.project.outputs.present == 'true'

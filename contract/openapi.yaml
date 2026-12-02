@@ -1,14 +1,15 @@
 openapi: 3.0.3
 info:
   title: AI 업무 비서 API (프로젝트명 미정)
-  version: 0.1.2
+  version: 0.2.0
   description: |
-    BE와 FE의 단일 접점. 변경은 사용자 승인 후 CTL만 한다.
+    프론트와 백엔드의 단일 접점. 변경은 사용자 승인 후에만 한다.
 
     변경 이력 (버전 올릴 때 한 줄씩 추가)
     - 0.1.0 (2026-11-27): 초안. PRD 6장 + F10(일정관리·캘린더) 기준.
     - 0.1.1 (2026-12-01): Briefing.text 설명의 YAML 따옴표 누락 수정 (API 형태 변화 없음).
     - 0.1.2 (2026-12-01): 로컬 백엔드 기본 포트를 8080에서 18080으로 변경 (경로·요청·응답 형태 변화 없음).
+    - 0.2.0 (2026-12-02): 단계 1(입력·저장) 확정. 문서 필드 추가(fileType, originalFilename, receivedAt, sender), 상태 전이와 업로드 규칙 명시, 업로드·문서 경로의 오류 응답 추가, 모든 작업에 operationId 추가. 기존 필드는 그대로이고 추가 필드는 모두 선택.
 
     공통 규칙
     - JSON, UTF-8, 날짜시간은 ISO-8601 문자열 (날짜만이면 YYYY-MM-DD)
@@ -34,6 +35,7 @@ tags:
 paths:
   /api/health:
     get:
+      operationId: getHealth
       tags: [health]
       summary: 헬스체크
       responses:
@@ -50,8 +52,13 @@ paths:
   # ---------------- 입력 ----------------
   /api/uploads:
     post:
+      operationId: uploadDocument
       tags: [input]
       summary: 파일 업로드 (.eml, 카톡 txt, 이미지, PDF, CSV)
+      description: |
+        파일 하나를 올린다. 확장자로 종류를 판정한다: .eml, .txt(카카오톡 내보내기), .png/.jpg/.jpeg, .pdf, .csv.
+        최대 10MB. 접수 즉시 문서를 만들고 `UPLOADED`로 돌려준다. 같은 파일을 다시 올리면 새 문서가 생긴다(중복 제거는 Gmail 동기화에만 있다).
+        400 `EMPTY_FILE` 빈 파일 또는 file 항목 없음, 413 `FILE_TOO_LARGE`, 415 `UNSUPPORTED_TYPE`.
       requestBody:
         required: true
         content:
@@ -73,15 +80,19 @@ paths:
                   documentId: { type: integer, format: int64 }
                   status: { $ref: '#/components/schemas/DocumentStatus' }
         '400': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+        '415': { $ref: '#/components/responses/Error' }
   /api/documents:
     get:
+      operationId: listDocuments
       tags: [input]
       summary: 문서 목록
+      description: 최신순(createdAt 내림차순). `total`은 필터를 적용한 전체 개수. 페이지는 0부터 시작한다.
       parameters:
         - { name: status, in: query, schema: { $ref: '#/components/schemas/DocumentStatus' } }
-        - { name: category, in: query, schema: { type: string } }
-        - { name: page, in: query, schema: { type: integer, default: 0 } }
-        - { name: size, in: query, schema: { type: integer, default: 20 } }
+        - { name: category, in: query, schema: { $ref: '#/components/schemas/Category' } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
       responses:
         '200':
           description: OK
@@ -95,8 +106,10 @@ paths:
                     type: array
                     items: { $ref: '#/components/schemas/DocumentSummary' }
                   total: { type: integer }
+        '400': { $ref: '#/components/responses/Error' }
   /api/documents/{id}:
     get:
+      operationId: getDocument
       tags: [input]
       summary: 문서 상세 (분류·요약·추출 결과·처리 모델)
       parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -109,8 +122,10 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
   /api/documents/{id}/original:
     get:
+      operationId: getDocumentOriginal
       tags: [input]
       summary: 원본 파일 (이미지·PDF 열람용)
+      description: 업로드한 원본 그대로. `hasOriginal=false`인 문서(Gmail 등)는 404.
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
         '200':
@@ -121,6 +136,7 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
   /api/gmail/status:
     get:
+      operationId: getGmailStatus
       tags: [input]
       summary: Gmail 연동 상태
       responses:
@@ -131,6 +147,7 @@ paths:
               schema: { $ref: '#/components/schemas/IntegrationStatus' }
   /api/gmail/connect:
     get:
+      operationId: getGmailConnect
       tags: [input]
       summary: Gmail OAuth 시작 (동의 화면 주소 반환)
       responses:
@@ -145,6 +162,7 @@ paths:
                   authUrl: { type: string }
   /api/gmail/sync:
     post:
+      operationId: postGmailSync
       tags: [input]
       summary: Gmail 수동 동기화 (readonly, 중복 방지)
       responses:
@@ -161,6 +179,7 @@ paths:
   # ---------------- 영수증 ----------------
   /api/receipts:
     get:
+      operationId: getReceipts
       tags: [receipts]
       summary: 영수증 목록
       responses:
@@ -178,6 +197,7 @@ paths:
                   total: { type: integer }
   /api/receipts/{id}:
     get:
+      operationId: getReceiptsById
       tags: [receipts]
       summary: 영수증 상세
       parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -189,6 +209,7 @@ paths:
               schema: { $ref: '#/components/schemas/Receipt' }
         '404': { $ref: '#/components/responses/Error' }
     put:
+      operationId: putReceiptsById
       tags: [receipts]
       summary: 영수증 필드 수정
       parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -207,6 +228,7 @@ paths:
   # ---------------- 승인 ----------------
   /api/approvals:
     get:
+      operationId: getApprovals
       tags: [approvals]
       summary: 승인 대기 항목
       parameters:
@@ -231,6 +253,7 @@ paths:
                   total: { type: integer }
   /api/approvals/{id}/approve:
     post:
+      operationId: postApprovalsByIdApprove
       tags: [approvals]
       summary: 승인
       parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -242,6 +265,7 @@ paths:
               schema: { $ref: '#/components/schemas/ApprovalItem' }
   /api/approvals/{id}/edit:
     post:
+      operationId: postApprovalsByIdEdit
       tags: [approvals]
       summary: 수정 후 승인 (수정 전후 모두 저장)
       parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -266,6 +290,7 @@ paths:
               schema: { $ref: '#/components/schemas/ApprovalItem' }
   /api/approvals/{id}/reject:
     post:
+      operationId: postApprovalsByIdReject
       tags: [approvals]
       summary: 거절
       parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -277,6 +302,7 @@ paths:
               schema: { $ref: '#/components/schemas/ApprovalItem' }
   /api/actions:
     get:
+      operationId: getActions
       tags: [approvals]
       summary: 실행 이력
       responses:
@@ -294,6 +320,7 @@ paths:
                   total: { type: integer }
   /api/actions/{id}/undo:
     post:
+      operationId: postActionsByIdUndo
       tags: [approvals]
       summary: 되돌리기 (구글 캘린더에 쓴 일정은 구글에서도 원복)
       parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -308,6 +335,7 @@ paths:
   # ---------------- 기억 ----------------
   /api/memory/ask:
     post:
+      operationId: postMemoryAsk
       tags: [memory]
       summary: 업무 기억에 질문 (근거 없으면 found=false)
       requestBody:
@@ -329,6 +357,7 @@ paths:
   # ---------------- 에이전트 ----------------
   /api/agent/plans:
     post:
+      operationId: postAgentPlans
       tags: [agent]
       summary: 자연어 명령 → 계획 생성 (실행하지 않음)
       requestBody:
@@ -348,6 +377,7 @@ paths:
               schema: { $ref: '#/components/schemas/Plan' }
   /api/agent/plans/{id}:
     get:
+      operationId: getAgentPlansById
       tags: [agent]
       summary: 계획·진행 상태 조회
       parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -359,6 +389,7 @@ paths:
               schema: { $ref: '#/components/schemas/Plan' }
   /api/agent/plans/{id}/execute:
     post:
+      operationId: postAgentPlansByIdExecute
       tags: [agent]
       summary: 계획 승인 후 실행 (비동기)
       parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -372,6 +403,7 @@ paths:
   # ---------------- 알림 ----------------
   /api/alerts:
     get:
+      operationId: getAlerts
       tags: [alerts]
       summary: 알림 목록 (우선순위 순)
       responses:
@@ -389,6 +421,7 @@ paths:
                   total: { type: integer }
   /api/alerts/{id}/snooze:
     post:
+      operationId: postAlertsByIdSnooze
       tags: [alerts]
       summary: 알림 미루기
       parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -409,6 +442,7 @@ paths:
               schema: { $ref: '#/components/schemas/Alert' }
   /api/alerts/scan:
     post:
+      operationId: postAlertsScan
       tags: [alerts]
       summary: 수동 점검 (시연용, 스케줄과 무관하게 즉시)
       responses:
@@ -422,6 +456,7 @@ paths:
                   created: { type: integer }
   /api/briefing/today:
     get:
+      operationId: getBriefingToday
       tags: [alerts]
       summary: 오늘 브리핑
       responses:
@@ -434,6 +469,7 @@ paths:
   # ---------------- 말투 ----------------
   /api/style-rules:
     get:
+      operationId: getStyleRules
       tags: [style]
       summary: 말투 규칙 목록
       responses:
@@ -451,6 +487,7 @@ paths:
                   total: { type: integer }
   /api/style-rules/{id}:
     put:
+      operationId: putStyleRulesById
       tags: [style]
       summary: 규칙 수정·활성/비활성
       parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -470,6 +507,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/StyleRule' }
     delete:
+      operationId: deleteStyleRulesById
       tags: [style]
       summary: 규칙 삭제 (이후 초안에 쓰이지 않음)
       parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -479,6 +517,7 @@ paths:
   # ---------------- 일정·할 일 ----------------
   /api/events:
     get:
+      operationId: getEvents
       tags: [schedule]
       summary: 일정 조회 (기간 필터)
       parameters:
@@ -498,6 +537,7 @@ paths:
                     items: { $ref: '#/components/schemas/Event' }
                   total: { type: integer }
     post:
+      operationId: postEvents
       tags: [schedule]
       summary: 일정 직접 추가 (사용자 입력은 승인함을 거치지 않음)
       requestBody:
@@ -513,6 +553,7 @@ paths:
               schema: { $ref: '#/components/schemas/Event' }
   /api/events/{id}:
     put:
+      operationId: putEventsById
       tags: [schedule]
       summary: 일정 수정
       parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -528,6 +569,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Event' }
     delete:
+      operationId: deleteEventsById
       tags: [schedule]
       summary: 일정 삭제
       parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -535,6 +577,7 @@ paths:
         '204': { description: 삭제됨 }
   /api/tasks:
     get:
+      operationId: getTasks
       tags: [schedule]
       summary: 할 일 조회
       parameters:
@@ -553,6 +596,7 @@ paths:
                     items: { $ref: '#/components/schemas/Task' }
                   total: { type: integer }
     post:
+      operationId: postTasks
       tags: [schedule]
       summary: 할 일 직접 추가
       requestBody:
@@ -568,6 +612,7 @@ paths:
               schema: { $ref: '#/components/schemas/Task' }
   /api/tasks/{id}:
     put:
+      operationId: putTasksById
       tags: [schedule]
       summary: 할 일 수정·완료 처리
       parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -583,6 +628,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Task' }
     delete:
+      operationId: deleteTasksById
       tags: [schedule]
       summary: 할 일 삭제
       parameters: [{ $ref: '#/components/parameters/Id' }]
@@ -590,6 +636,7 @@ paths:
         '204': { description: 삭제됨 }
   /api/calendar/free-slots:
     get:
+      operationId: getCalendarFreeSlots
       tags: [schedule]
       summary: 빈 시간 후보
       parameters:
@@ -615,6 +662,7 @@ paths:
                         end: { type: string, format: date-time }
   /api/calendar/google/status:
     get:
+      operationId: getCalendarGoogleStatus
       tags: [schedule]
       summary: 구글 캘린더 연동 상태
       responses:
@@ -625,6 +673,7 @@ paths:
               schema: { $ref: '#/components/schemas/IntegrationStatus' }
   /api/calendar/google/connect:
     post:
+      operationId: postCalendarGoogleConnect
       tags: [schedule]
       summary: 구글 캘린더 OAuth 시작 (calendar.events 범위, 전용 캘린더만 사용)
       responses:
@@ -639,6 +688,7 @@ paths:
                   authUrl: { type: string }
   /api/calendar/google/sync:
     post:
+      operationId: postCalendarGoogleSync
       tags: [schedule]
       summary: 수동 동기화. 가져오기는 즉시, 내보내기는 자율 단계 설정을 따라 승인함에 쌓일 수 있음
       responses:
@@ -654,6 +704,7 @@ paths:
                   skippedDuplicates: { type: integer }
   /api/calendar/export.ics:
     get:
+      operationId: getCalendarExportIcs
       tags: [schedule]
       summary: .ics 내보내기
       responses:
@@ -664,6 +715,7 @@ paths:
               schema: { type: string }
   /api/calendar/import.ics:
     post:
+      operationId: postCalendarImportIcs
       tags: [schedule]
       summary: .ics 가져오기
       requestBody:
@@ -689,6 +741,7 @@ paths:
   # ---------------- 설정·로그 ----------------
   /api/settings/autonomy:
     get:
+      operationId: getSettingsAutonomy
       tags: [settings]
       summary: 작업 유형별 자율 단계 조회
       responses:
@@ -698,6 +751,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/AutonomySettings' }
     put:
+      operationId: putSettingsAutonomy
       tags: [settings]
       summary: 자율 단계 변경
       requestBody:
@@ -713,6 +767,7 @@ paths:
               schema: { $ref: '#/components/schemas/AutonomySettings' }
   /api/settings/model:
     get:
+      operationId: getSettingsModel
       tags: [settings]
       summary: 모델 모드 조회
       responses:
@@ -722,6 +777,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ModelSettings' }
     put:
+      operationId: putSettingsModel
       tags: [settings]
       summary: 모델 모드 변경 (다음 호출부터 적용)
       requestBody:
@@ -737,6 +793,7 @@ paths:
               schema: { $ref: '#/components/schemas/ModelSettings' }
   /api/llm-logs:
     get:
+      operationId: getLlmLogs
       tags: [settings]
       summary: 외부 전송 로그
       responses:
@@ -771,11 +828,18 @@ components:
       type: object
       required: [code, message]
       properties:
-        code: { type: string, example: NOT_FOUND }
+        code:
+          type: string
+          example: NOT_FOUND
+          description: 예 NOT_FOUND, EMPTY_FILE, FILE_TOO_LARGE, UNSUPPORTED_TYPE, CONFLICT
         message: { type: string }
         detail: { type: object, additionalProperties: true }
     DocumentStatus:
       type: string
+      description: |
+        UPLOADED(접수, 저장됨) → PROCESSING(처리 중) → READY(처리 끝) 또는 FAILED(`failureReason`에 사유).
+        단계 1에는 이해 파이프라인이 없다. 저장과 텍스트 읽기가 끝나면 READY, 읽기에 실패하면 FAILED가 되고, 이때 category·summary·confidence는 비어 있다.
+        단계 2부터는 파이프라인이 끝나야 READY가 된다. 처리 중인 문서는 클라이언트가 폴링으로 확인한다.
       enum: [UPLOADED, PROCESSING, READY, FAILED]
     Category:
       type: string
@@ -784,13 +848,28 @@ components:
     ProcessedModel:
       type: string
       enum: [cloud, local]
+    DocumentFileType:
+      type: string
+      enum: [eml, kakao_txt, image, pdf, csv]
     DocumentSummary:
       type: object
       required: [id, source, status, createdAt]
       properties:
         id: { type: integer, format: int64 }
-        source: { type: string, enum: [upload, gmail, kakao_txt] }
-        title: { type: string }
+        source:
+          type: string
+          description: 입력 경로. 올린 .eml·이미지·PDF·CSV는 upload, 올린 카톡 txt는 kakao_txt, Gmail 동기화는 gmail
+          enum: [upload, gmail, kakao_txt]
+        fileType: { $ref: '#/components/schemas/DocumentFileType' }
+        originalFilename: { type: string, nullable: true, description: 업로드한 파일 이름. Gmail 문서는 없음 }
+        title:
+          type: string
+          description: 메일은 제목, 그 외는 파일 이름
+        receivedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 메일의 Date, 카톡 대화의 마지막 메시지 시각. 없으면 null. "다음 주 금요일" 같은 상대 날짜를 계산하는 기준이다.
         status: { $ref: '#/components/schemas/DocumentStatus' }
         category: { $ref: '#/components/schemas/Category' }
         confidence: { type: number, format: float }
@@ -800,8 +879,14 @@ components:
         - $ref: '#/components/schemas/DocumentSummary'
         - type: object
           properties:
-            summary: { type: string }
-            rawText: { type: string }
+            sender: { type: string, nullable: true, description: 메일 보낸 사람(표시 이름 포함). 카톡은 대화방 이름 }
+            summary: { type: string, nullable: true }
+            rawText:
+              type: string
+              nullable: true
+              description: |
+                읽어 낸 원문 텍스트. 메일은 머리말(보낸 사람·받는 사람·제목·날짜)과 본문, 카톡·CSV는 파일 전체, PDF는 텍스트 층이 있을 때만.
+                이미지는 OCR(단계 3) 전까지 null.
             hasOriginal: { type: boolean }
             processedBy: { $ref: '#/components/schemas/ProcessedModel' }
             failureReason: { type: string, nullable: true }
