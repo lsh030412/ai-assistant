@@ -29,10 +29,6 @@ import tools.jackson.databind.json.JsonMapper;
 /** 단계 1: 업로드, 목록, 상세, 원본. 입력은 sample-data/의 파일을 그대로 쓴다. */
 class UploadApiTests extends ApiTestSupport {
 
-	private static final Path SAMPLES = Path.of("..", "sample-data");
-
-	private static final JsonMapper JSON = JsonMapper.builder().build();
-
 	// ---- 파일 종류별 업로드 (F1-1)
 
 	@Test
@@ -218,7 +214,7 @@ class UploadApiTests extends ApiTestSupport {
 		assertThat(doc.path("tasks")).isEmpty();
 		assertThat(doc.path("events")).isEmpty();
 		assertThat(doc.path("entities")).isEmpty();
-		assertThat(doc.has("processedBy")).isFalse();
+		assertThat(doc.path("processedBy").asString()).isEqualTo("cloud");
 	}
 
 	// ---- 거절 (계약의 오류 코드)
@@ -316,11 +312,15 @@ class UploadApiTests extends ApiTestSupport {
 	}
 
 	@Test
-	void listAcceptsCategoryFilterEvenWhenNothingIsClassifiedYet() throws Exception {
-		JsonNode result = list("?category=" + java.net.URLEncoder.encode("견적/주문", StandardCharsets.UTF_8));
+	void listFiltersByCategoryAndTotalMatchesTheFilter() throws Exception {
+		uploadAndWait("category-" + UUID.randomUUID() + ".csv", "a,b".getBytes(StandardCharsets.UTF_8));
 
-		assertThat(result.path("items")).isEmpty();
-		assertThat(result.path("total").asLong()).isZero();
+		JsonNode result = list("?size=100&category=" + java.net.URLEncoder.encode("기타", StandardCharsets.UTF_8));
+
+		assertThat(result.path("total").asLong()).isPositive();
+		for (JsonNode item : result.path("items")) {
+			assertThat(item.path("category").asString()).isEqualTo("기타");
+		}
 	}
 
 	// ---- 상세와 원본
@@ -355,15 +355,6 @@ class UploadApiTests extends ApiTestSupport {
 
 	// ---- 도구
 
-	private static byte[] sample(String relative) throws IOException {
-		return Files.readAllBytes(SAMPLES.resolve(relative));
-	}
-
-	private static long id(HttpResponse<String> uploadResponse) {
-		assertThat(uploadResponse.statusCode()).isEqualTo(202);
-		return JSON.readTree(uploadResponse.body()).path("documentId").asLong();
-	}
-
 	private JsonNode list(String query) throws Exception {
 		HttpResponse<String> response = send(request("/api/documents" + query).GET());
 		assertThat(response.statusCode()).isEqualTo(200);
@@ -374,36 +365,6 @@ class UploadApiTests extends ApiTestSupport {
 		JsonNode error = JSON.readTree(response.body());
 		assertThat(error.path("code").asString()).isEqualTo(code);
 		assertThat(error.path("message").asString()).isNotBlank();
-	}
-
-	/** 올리고, READY 또는 FAILED가 될 때까지 기다린 뒤 상세를 돌려준다. */
-	private JsonNode uploadAndWait(String filename, byte[] content) throws Exception {
-		long id = id(upload(filename, content));
-		long deadline = System.currentTimeMillis() + 15_000;
-		JsonNode doc;
-		do {
-			HttpResponse<String> response = send(request("/api/documents/" + id).GET());
-			assertThat(response.statusCode()).isEqualTo(200);
-			doc = JSON.readTree(response.body());
-			String status = doc.path("status").asString();
-			if (status.equals("READY") || status.equals("FAILED")) {
-				return doc;
-			}
-			Thread.sleep(50);
-		}
-		while (System.currentTimeMillis() < deadline);
-		throw new AssertionError("15초 안에 처리가 끝나지 않았습니다: " + doc);
-	}
-
-	private HttpResponse<String> upload(String filename, byte[] content) throws Exception {
-		String boundary = "----test" + UUID.randomUUID();
-		ByteArrayOutputStream body = new ByteArrayOutputStream(content.length + 256);
-		body.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + filename
-				+ "\"\r\nContent-Type: application/octet-stream\r\n\r\n").getBytes(StandardCharsets.UTF_8));
-		body.write(content);
-		body.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
-		return send(request("/api/uploads").header("Content-Type", "multipart/form-data; boundary=" + boundary)
-			.POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray())));
 	}
 
 	private static byte[] pdf(String text) throws IOException {

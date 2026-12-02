@@ -51,6 +51,12 @@ public class Document {
 
 	private String failureReason;
 
+	/** 걸러낸 항목과 사유(JSON 배열) */
+	private String warnings;
+
+	/** 처리한 모델의 위치(cloud, local) */
+	private String processedBy;
+
 	@Column(nullable = false)
 	private OffsetDateTime createdAt;
 
@@ -77,19 +83,51 @@ public class Document {
 		this.updatedAt = now;
 	}
 
-	public void markReady(String title, String sender, OffsetDateTime receivedAt, String rawText, OffsetDateTime now) {
+	/** 읽기 결과를 담는다. 상태는 바꾸지 않는다(분석이 끝나야 READY). */
+	public void storeRead(String title, String sender, OffsetDateTime receivedAt, String rawText, OffsetDateTime now) {
 		if (title != null && !title.isBlank()) {
 			this.title = title;
 		}
 		this.sender = sender;
 		this.receivedAt = receivedAt;
 		this.rawText = rawText;
+		this.updatedAt = now;
+	}
+
+	/** 분류·요약 결과를 담는다. */
+	public void storeUnderstanding(String category, Float confidence, String summary, String warnings,
+			String processedBy, OffsetDateTime now) {
+		this.category = category;
+		this.confidence = confidence;
+		this.summary = summary;
+		this.warnings = warnings;
+		this.processedBy = processedBy;
+		this.updatedAt = now;
+	}
+
+	public void markReady(OffsetDateTime now) {
 		this.failureReason = null;
 		this.status = DocumentStatus.READY;
 		this.updatedAt = now;
 	}
 
+	/** 다시 처리하려고 처리 결과를 지우고 접수 상태로 되돌린다. 원본과 사용자가 만든 항목은 그대로다. */
+	public void resetForReprocess(OffsetDateTime now) {
+		this.category = null;
+		this.confidence = null;
+		this.summary = null;
+		this.warnings = null;
+		this.processedBy = null;
+		this.failureReason = null;
+		this.status = DocumentStatus.UPLOADED;
+		this.updatedAt = now;
+	}
+
 	public void markFailed(String reason, OffsetDateTime now) {
+		this.category = null;
+		this.confidence = null;
+		this.summary = null;
+		this.warnings = null;
 		this.failureReason = reason;
 		this.status = DocumentStatus.FAILED;
 		this.updatedAt = now;
@@ -145,6 +183,14 @@ public class Document {
 
 	public DocumentStatus getStatus() {
 		return status;
+	}
+
+	public String getWarnings() {
+		return warnings;
+	}
+
+	public String getProcessedBy() {
+		return processedBy;
 	}
 
 	public String getFailureReason() {

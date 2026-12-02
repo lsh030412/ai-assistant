@@ -25,8 +25,15 @@ import com.project.assistant.input.InputAdapter.InputFile;
 import com.project.assistant.input.InputAdapter.ParsedInput;
 import com.project.assistant.input.InputReadException;
 import com.project.assistant.input.UploadAdapter;
+import com.project.assistant.understanding.ExtractionStore;
+import com.project.assistant.understanding.Understanding;
+import com.project.assistant.understanding.UnderstandingService;
+import com.project.assistant.understanding.UnderstandingService.UnderstandingException;
 
 import jakarta.annotation.PreDestroy;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 
 @Service
 public class DocumentService {
@@ -45,6 +52,12 @@ public class DocumentService {
 
 	private final InputAdapter uploadAdapter;
 
+	private final UnderstandingService understanding;
+
+	private final ExtractionStore extractions;
+
+	private final JsonMapper json;
+
 	/** 읽기는 한 줄로 차례대로 처리한다. 단계 2부터 이 자리에 이해 파이프라인이 들어온다. */
 	private final ExecutorService worker = Executors.newSingleThreadExecutor(runnable -> {
 		Thread thread = new Thread(runnable, "document-processor");
@@ -52,10 +65,14 @@ public class DocumentService {
 		return thread;
 	});
 
-	public DocumentService(DocumentRepository repository, OriginalFileStore store, UploadAdapter uploadAdapter) {
+	public DocumentService(DocumentRepository repository, OriginalFileStore store, UploadAdapter uploadAdapter,
+			UnderstandingService understanding, ExtractionStore extractions, JsonMapper json) {
 		this.repository = repository;
 		this.store = store;
 		this.uploadAdapter = uploadAdapter;
+		this.understanding = understanding;
+		this.extractions = extractions;
+		this.json = json;
 	}
 
 	@PreDestroy
@@ -96,7 +113,7 @@ public class DocumentService {
 		return new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "FILE_TOO_LARGE", "파일이 너무 큽니다. 최대 10MB까지 올릴 수 있습니다.");
 	}
 
-	/** PROCESSING → READY 또는 FAILED. 어떤 실패도 문서 상태로 남기고 밖으로 던지지 않는다. */
+	/** PROCESSING → READY 또는 FAILED. 읽기 다음에 분류·요약·추출을 하고, 어떤 실패도 문서 상태로 남기고 밖으로 던지지 않는다. */
 	void process(long id) {
 		try {
 			Document document = repository.findById(id).orElse(null);
@@ -104,13 +121,15 @@ public class DocumentService {
 				return;
 			}
 			document.markProcessing(OffsetDateTime.now());
-			repository.save(document);
+			document = repository.save(document);
 			try {
 				byte[] content = store.read(document.getStoredPath());
 				ParsedInput parsed = uploadAdapter
 					.read(new InputFile(document.getOriginalFilename(), document.getFileType(), content));
-				document.markReady(parsed.title(), parsed.sender(), parsed.receivedAt(), parsed.rawText(),
+				document.storeRead(parsed.title(), parsed.sender(), parsed.receivedAt(), parsed.rawText(),
 						OffsetDateTime.now());
+				document = repository.save(document);
+				understand(document);
 			}
 			catch (InputReadException ex) {
 				log.info("문서 {} 읽기 실패: {}", id, ex.getMessage());
@@ -120,12 +139,66 @@ public class DocumentService {
 				log.warn("문서 {} 원본 파일을 읽지 못함", id, ex);
 				document.markFailed("저장된 원본 파일을 읽지 못했습니다.", OffsetDateTime.now());
 			}
+			catch (UnderstandingException ex) {
+				log.info("문서 {} 분석 실패: {}", id, ex.getMessage());
+				extractions.clear(id);
+				document.markFailed(ex.getMessage(), OffsetDateTime.now());
+			}
 			repository.save(document);
 		}
 		catch (RuntimeException ex) {
 			log.error("문서 {} 처리 중 예상하지 못한 오류", id, ex);
 			markFailedQuietly(id);
 		}
+	}
+
+	/** 분류·요약·추출. 글자를 읽지 못한 문서(OCR 전의 이미지, 텍스트 층 없는 PDF)는 모델을 부르지 않고 읽기만 끝낸다. */
+	private void understand(Document document) throws UnderstandingException {
+		if (document.getRawText() == null || document.getRawText().isBlank()) {
+			extractions.clear(document.getId());
+			document.markReady(OffsetDateTime.now());
+			return;
+		}
+		Understanding result = understanding.understand(document, document.getRawText());
+		OffsetDateTime now = OffsetDateTime.now();
+		extractions.replace(document.getId(), result, now);
+		document.storeUnderstanding(result.category(), result.confidence(), result.summary(),
+				warningsJson(result.warnings()), understanding.location(), now);
+		document.markReady(now);
+	}
+
+	private String warningsJson(List<Warning> warnings) {
+		if (warnings.isEmpty()) {
+			return null;
+		}
+		return json.writeValueAsString(warnings);
+	}
+
+	/** 저장된 warnings(JSON)를 목록으로 돌려준다. */
+	public List<Warning> warningsOf(Document document) {
+		if (document.getWarnings() == null) {
+			return List.of();
+		}
+		try {
+			return json.readValue(document.getWarnings(), new TypeReference<List<Warning>>() {
+			});
+		}
+		catch (JacksonException ex) {
+			return List.of();
+		}
+	}
+
+	/** FAILED 문서를 다시 처리한다. 접수 상태로 되돌리고 뒤에서 처리한다. */
+	public Document reprocess(long id) {
+		Document document = get(id);
+		if (document.getStatus() != DocumentStatus.FAILED) {
+			throw new ApiException(HttpStatus.CONFLICT, "CONFLICT", "실패한 문서만 다시 처리할 수 있습니다.");
+		}
+		extractions.clear(id);
+		document.resetForReprocess(OffsetDateTime.now());
+		document = repository.save(document);
+		worker.execute(() -> process(id));
+		return document;
 	}
 
 	private void markFailedQuietly(long id) {
