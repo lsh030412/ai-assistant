@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: AI 업무 비서 API (프로젝트명 미정)
-  version: 0.5.0
+  version: 0.6.0
   description: |
     프론트와 백엔드의 단일 접점. 변경은 사용자 승인 후에만 한다.
 
@@ -13,6 +13,7 @@ info:
     - 0.3.0 (2026-12-02): 단계 2(이해 파이프라인) 확정. 일정 시각의 시간대·종일 표기 규칙 명시(Event), 문서 상세에 warnings 추가, Entity에 value 추가, confidence 범위(0~1) 명시, 처리에 실패한 문서를 다시 처리하는 POST /api/documents/{id}/reprocess 추가. 기존 필드는 그대로이고 추가 항목은 모두 선택.
     - 0.4.0 (2026-12-03): 단계 3(영수증 글자 읽기·답장 초안) 확정. 문서 상세에 needsReply와 draft 추가, 이미지의 rawText와 receiptId 규칙 명시, 영수증 수정 규칙과 오류 응답 명시. 추가 항목은 모두 선택.
     - 0.5.0 (2026-12-03): 단계 4(승인함·자율 단계·되돌리기) 확정. 승인 항목 생성·처리·되돌리기 규칙과 오류 응답 명시, ApprovalItem에 title·category, ActionLog에 approvalId·documentId·autonomy, Task·Event에 approvalStatus·approvalId 추가. 추가 항목은 모두 선택.
+    - 0.6.0 (2026-12-03): 단계 5(업무 기억 질문) 확정. 질문 길이와 "찾지 못함" 판단·색인 규칙, 오류 응답(400, 503) 명시, AskResponse의 citations를 항상 보내고 Citation에 title·fileType·receivedAt 추가.
 
     공통 규칙
     - JSON, UTF-8, 날짜시간은 ISO-8601 문자열 (날짜만이면 YYYY-MM-DD)
@@ -407,6 +408,14 @@ paths:
       operationId: postMemoryAsk
       tags: [memory]
       summary: 업무 기억에 질문 (근거 없으면 found=false)
+      description: |
+        처리가 끝난(READY) 문서 중 읽어 낸 원문(rawText)이 있는 것에서 답을 찾는다. 질문과 관련 있는 원문 조각을 골라 언어 모델에 보내므로,
+        클라우드 모델을 쓰면 그 조각과 질문이 외부로 전송된다. 임베딩(검색용 숫자 변환)은 로컬에서만 한다.
+
+        - 모델이 고른 근거 문장이 보낸 조각의 원문에 실제로 있을 때만 `found: true`다. 근거를 대지 못하면 `found: false`이고 답을 지어내지 않는다.
+        - `found: false`면 `answer`는 없고 `citations`는 빈 배열이다. 화면은 "찾지 못했습니다"를 보인다. 이것은 오류가 아니라 200이다.
+        - 색인은 문서가 READY가 된 뒤 자동으로 만든다. 빠진 문서(기존 문서, 색인에 실패한 문서)는 질문을 받을 때 먼저 색인하므로 첫 질문은 오래 걸릴 수 있다.
+        - 질문과 답은 저장하지 않으며 승인함 항목을 만들지 않는다. 앞선 질문을 이어받지 않는다.
       requestBody:
         required: true
         content:
@@ -415,13 +424,23 @@ paths:
               type: object
               required: [question]
               properties:
-                question: { type: string }
+                question: { type: string, minLength: 1, maxLength: 500, description: 앞뒤 공백을 뺀 뒤 1~500자 }
       responses:
         '200':
           description: OK
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AskResponse' }
+        '400':
+          description: "`INVALID`. 질문이 비었거나 500자를 넘음"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: "`EMBEDDING_UNAVAILABLE`(로컬 임베딩 모델에 연결할 수 없음) 또는 `LLM_UNAVAILABLE`(언어 모델 호출 실패, 한도 초과 포함)"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   # ---------------- 에이전트 ----------------
   /api/agent/plans:
@@ -1187,16 +1206,20 @@ components:
       required: [documentId, snippet]
       properties:
         documentId: { type: integer, format: int64 }
-        chunkId: { type: integer, format: int64 }
-        snippet: { type: string }
+        chunkId: { type: integer, format: int64, description: 근거가 나온 원문 조각. 문서를 다시 처리하면 바뀐다 }
+        snippet: { type: string, description: 그 문서 rawText에 글자 그대로 있는 근거 문장. 원문 화면에서 위치를 표시하는 데 쓴다 }
+        title: { type: string, description: 문서 제목(DocumentSummary.title) }
+        fileType: { $ref: '#/components/schemas/DocumentFileType' }
+        receivedAt: { type: string, format: date-time, nullable: true }
     AskResponse:
       type: object
-      required: [found]
+      required: [found, citations]
       properties:
         found: { type: boolean }
-        answer: { type: string, nullable: true }
+        answer: { type: string, nullable: true, description: found가 true일 때만 있다 }
         citations:
           type: array
+          description: found가 true면 1개 이상, false면 빈 배열
           items: { $ref: '#/components/schemas/Citation' }
         processedBy: { $ref: '#/components/schemas/ProcessedModel' }
     # ---- 에이전트
