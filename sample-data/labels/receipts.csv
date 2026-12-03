@@ -1,0 +1,11 @@
+﻿receipt_id,file,vendor,date,total,items,total_matches_items,effects
+r01,receipts/r01.png,다온포장,2026-11-05,75000,새틴 리본 25mm|15|5000,true,
+r02,receipts/r02.png,푸른인쇄,2026-11-09,58500,명함 인쇄 500매|2|18000;라벨 용지|3|7500,true,
+r03,receipts/r03.png,새벽문구,2026-11-11,21000,마스킹 테이프|10|1200;커터칼|2|2500;딱풀|5|800,true,
+r04,receipts/r04.png,햇살카페,2026-11-13,15800,아메리카노|2|4500;레몬 타르트|1|6800,true,
+r05,receipts/r05.png,든든택배,2026-11-17,24000,택배 운임(중)|6|4000,true,
+r06,receipts/r06.png,골목철물,2026-11-19,17000,글루건 심 1kg|1|11000;목공 장갑|4|1500,true,
+r07,receipts/r07.png,모아마트,2026-11-23,13300,생수 2L|6|1100;물티슈|3|1900,false,
+r08,receipts/r08.png,다온포장,2026-11-25,135000,크라프트지|10|13500,true,tilt
+r09,receipts/r09.png,바른주유소,2026-11-27,49500,휘발유 리터|30|1650,true,blur+faded
+r10,receipts/r10.png,푸른인쇄,2026-11-30,54000,포스터 A2|20|2300;코팅|20|400,true,tilt+noise
