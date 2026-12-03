@@ -113,3 +113,8 @@ export const undoAction = (id: number) => request<ActionLog>(`/api/actions/${id}
 export const getAutonomy = () => request<AutonomySettings>('/api/settings/autonomy');
 export const updateAutonomy = (changes: AutonomySettings) =>
   request<AutonomySettings>('/api/settings/autonomy', sendJson('PUT', changes));
+
+export type AskResponse = components['schemas']['AskResponse'];
+
+/** 업무 기억에 묻는다. 근거가 없으면 found=false */
+export const askMemory = (question: string) => request<AskResponse>('/api/memory/ask', sendJson('POST', { question }));
