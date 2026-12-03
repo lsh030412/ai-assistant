@@ -153,7 +153,7 @@ public class UnderstandingService {
 		warnings.add(new Warning("category", "분류를 다시 물었더니 '" + second + "'라고 답했습니다. 확인이 필요합니다."));
 		float confidence = Math.min(result.confidence(), OutputValidator.AMBIGUOUS_CONFIDENCE);
 		return new Understanding(result.category(), confidence, result.summary(), result.tasks(), result.events(),
-				result.companies(), result.amounts(), warnings);
+				result.companies(), result.amounts(), warnings, result.needsReply(), result.replyDraft(), result.receipt());
 	}
 
 }

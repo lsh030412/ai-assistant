@@ -13,6 +13,7 @@ import java.util.regex.Pattern;
 
 import com.project.assistant.common.Zones;
 import com.project.assistant.document.Warning;
+import com.project.assistant.receipt.ReceiptData;
 import com.project.assistant.understanding.Understanding.AmountItem;
 import com.project.assistant.understanding.Understanding.CompanyItem;
 import com.project.assistant.understanding.Understanding.EventItem;
@@ -35,6 +36,10 @@ final class OutputValidator {
 	private static final Pattern LOCAL_DATE_TIME = Pattern.compile("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?");
 
 	private static final int MAX_TITLE = 200;
+
+	/** 주민번호, 카드번호, 계좌번호 모양 (전화번호 010-… 은 두 번째 묶음이 4자리라 계좌 모양에서 뺀다) */
+	private static final Pattern SENSITIVE = Pattern.compile("\\b\\d{6}-\\d{7}\\b|\\b\\d{4}(-\\d{4}){3}\\b"
+			+ "|\\b(?!01\\d-)\\d{2,6}-\\d{2,6}-\\d{2,8}(?<!\\d{4}-\\d{2}-\\d{2})\\b");
 
 	/** 모델이 다른 분류도 그럴듯하다고 했을 때 확신도의 상한. 확인 필요 기준(0.7)보다 낮다. */
 	static final float AMBIGUOUS_CONFIDENCE = 0.65f;
@@ -94,7 +99,45 @@ final class OutputValidator {
 		return new Understanding(category, confidence, summary, tasks(root.path("tasks"), evidence, warnings),
 				events(root.path("events"), evidence, warnings),
 				companies(root.path("companies"), evidence, warnings), amounts(root.path("amounts"), evidence, warnings),
-				warnings);
+				warnings, needsReply(root), replyDraft(root, warnings), receipt(root.path("receipt")));
+	}
+
+	private static boolean needsReply(JsonNode root) {
+		return root.path("needs_reply").isBoolean() && root.path("needs_reply").asBoolean();
+	}
+
+	/** 답장 초안. 답이 필요 없으면 버리고, 계좌·주민번호·카드번호 모양은 가린다. */
+	private static String replyDraft(JsonNode root, List<Warning> warnings) {
+		String draft = text(root.path("reply_draft"));
+		if (!needsReply(root)) {
+			return null;
+		}
+		if (draft == null || draft.isBlank()) {
+			warnings.add(new Warning("draft", "답장이 필요해 보이지만 초안을 만들지 못했습니다."));
+			return null;
+		}
+		String masked = SENSITIVE.matcher(draft.strip()).replaceAll("[확인 필요]");
+		if (!masked.equals(draft.strip())) {
+			warnings.add(new Warning("draft", "초안에서 번호 형태의 민감한 정보를 가렸습니다."));
+		}
+		return masked;
+	}
+
+	/** 영수증 필드. 틀려 보여도 읽은 값을 그대로 둔다(경고는 저장 후 검증에서 만든다). */
+	private static ReceiptData receipt(JsonNode node) {
+		if (!node.isObject()) {
+			return null;
+		}
+		List<ReceiptData.Item> items = new ArrayList<>();
+		for (JsonNode item : array(node.path("items"))) {
+			String name = title(item.path("name"));
+			if (name != null) {
+				items.add(new ReceiptData.Item(name, amount(item.path("quantity")), amount(item.path("price"))));
+			}
+		}
+		String dateText = text(node.path("date"));
+		return new ReceiptData(title(node.path("vendor")), dateText == null ? null : date(dateText),
+				amount(node.path("total")), items);
 	}
 
 	private List<TaskItem> tasks(JsonNode node, EvidenceMatcher evidence, List<Warning> warnings) {

@@ -22,6 +22,7 @@ import com.project.assistant.document.Document;
 import com.project.assistant.document.DocumentService;
 import com.project.assistant.document.DocumentStatus;
 import com.project.assistant.document.Warning;
+import com.project.assistant.receipt.ReceiptStore;
 import com.project.assistant.understanding.ExtractionStore;
 
 import java.io.IOException;
@@ -35,7 +36,10 @@ public class DocumentController {
 
 	private final ExtractionStore extractions;
 
-	public DocumentController(DocumentService service, ExtractionStore extractions) {
+	private final ReceiptStore receipts;
+
+	public DocumentController(DocumentService service, ExtractionStore extractions, ReceiptStore receipts) {
+		this.receipts = receipts;
 		this.service = service;
 		this.extractions = extractions;
 	}
@@ -72,7 +76,11 @@ public class DocumentController {
 			OffsetDateTime receivedAt, DocumentStatus status, String category, Float confidence,
 			OffsetDateTime createdAt, String sender, String summary, String rawText, boolean hasOriginal,
 			String processedBy, String failureReason, List<TaskDto> tasks, List<EventDto> events,
-			List<EntityDto> entities, List<Warning> warnings) {
+			List<EntityDto> entities, List<Warning> warnings, Boolean needsReply, DraftDto draft, Long receiptId) {
+	}
+
+	/** 계약의 ReplyDraft */
+	public record DraftDto(String body, OffsetDateTime createdAt) {
 	}
 
 	@PostMapping(path = "/api/uploads", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -112,7 +120,9 @@ public class DocumentController {
 		return new DocumentDetail(d.getId(), d.getSource(), d.getFileType().value(), d.getOriginalFilename(),
 				d.getTitle(), kst(d.getReceivedAt()), d.getStatus(), d.getCategory(), d.getConfidence(),
 				kst(d.getCreatedAt()), d.getSender(), d.getSummary(), d.getRawText(), d.getStoredPath() != null,
-				d.getProcessedBy(), d.getFailureReason(), tasks, events, entities, service.warningsOf(d));
+				d.getProcessedBy(), d.getFailureReason(), tasks, events, entities, service.warningsOf(d), d.getNeedsReply(),
+				d.getDraftBody() == null ? null : new DraftDto(d.getDraftBody(), kst(d.getDraftCreatedAt())),
+				receipts.idByDocument(id).orElse(null));
 	}
 
 	@PostMapping("/api/documents/{id}/reprocess")
