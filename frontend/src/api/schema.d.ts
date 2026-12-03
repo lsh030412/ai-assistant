@@ -129,7 +129,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Gmail 연동 상태 */
+        /**
+         * Gmail 연동 상태
+         * @description `connected`는 저장된 승인(refresh token)이 있고 마지막 사용에서 거부되지 않았을 때 true다.
+         *     설정(클라이언트 ID·시크릿)이 없거나 승인이 만료되면 false이고 `message`에 이유를 적는다. 토큰은 어떤 응답에도 넣지 않는다.
+         */
         get: operations["getGmailStatus"];
         put?: never;
         post?: never;
@@ -146,8 +150,32 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Gmail OAuth 시작 (동의 화면 주소 반환) */
+        /**
+         * Gmail OAuth 시작 (동의 화면 주소 반환)
+         * @description 요청 범위는 `gmail.readonly` 하나다. 화면은 `authUrl`로 이동한다.
+         */
         get: operations["getGmailConnect"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/gmail/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 구글 동의 화면이 돌려보내는 주소 (화면에서 직접 부르지 않음)
+         * @description `state`가 connect에서 만든 값과 같고 아직 쓰이지 않았을 때만 `code`를 토큰으로 바꾼다.
+         *     성공하면 화면의 `/settings?gmail=connected`, 실패·거절이면 `/settings?gmail=failed`로 보낸다.
+         */
+        get: operations["getGmailCallback"];
         put?: never;
         post?: never;
         delete?: never;
@@ -165,7 +193,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Gmail 수동 동기화 (readonly, 중복 방지) */
+        /**
+         * Gmail 수동 동기화 (readonly, 중복 방지)
+         * @description Gmail에서 **라벨 `assistant`가 붙은** 메일 중 최근 것부터 최대 20통을 확인한다(라벨 이름은 서버 설정).
+         *     라벨이 없는 메일은 가져오지 않는다. 가져온 메일은 `source: gmail`, `fileType: eml` 문서가 되어 업로드와 같은 처리를 거친다.
+         *     이미 가져온 메일(Gmail 메시지 id)은 건너뛴다. 연결돼 있으면 서버가 주기적으로(기본 10분) 같은 동기화를 한다.
+         *     Gmail에는 아무것도 쓰지 않는다(읽음 표시도 바꾸지 않는다).
+         */
         post: operations["postGmailSync"];
         delete?: never;
         options?: never;
@@ -384,7 +418,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 자연어 명령 → 계획 생성 (실행하지 않음) */
+        /**
+         * 자연어 명령 → 계획 생성 (실행하지 않음)
+         * @description 언어 모델에는 **명령 문장만** 보낸다(문서 내용은 보내지 않으므로 문서 속 지시가 계획에 섞일 수 없다).
+         *     계획은 최대 6단계이고 whitelist 밖의 도구나 잘못된 인자가 나오면 계획 전체를 버리고 빈 계획을 만든다.
+         *     할 수 없는 요청(발송, 삭제 등)은 `steps`가 빈 배열이고 `message`에 이유를 적는다. 계획을 만드는 것만으로는 아무것도 실행하지 않는다.
+         */
         post: operations["postAgentPlans"];
         delete?: never;
         options?: never;
@@ -418,7 +457,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 계획 승인 후 실행 (비동기) */
+        /**
+         * 계획 승인 후 실행 (비동기)
+         * @description 저장된 계획을 순서대로 실행한다. 실행 중에 계획을 바꾸거나 단계를 더하지 않는다.
+         *     한 단계가 실패하면 그 단계는 FAILED, 남은 단계는 SKIPPED, 계획은 FAILED다. 진행 상태는 GET으로 확인한다.
+         */
         post: operations["postAgentPlansByIdExecute"];
         delete?: never;
         options?: never;
@@ -1063,9 +1106,15 @@ export interface components {
             processedBy?: components["schemas"]["ProcessedModel"];
         };
         PlanStep: {
+            /** @description 1부터 */
             no: number;
             /**
-             * @description whitelist 도구 이름만 허용. 발송 도구는 없음
+             * @description whitelist 도구 이름만 허용. 발송·삭제 도구는 없음. 인자(args)와 결과:
+             *     - searchMemory `{question}` → answer, citations (질문 API와 같은 규칙)
+             *     - listUnansweredMails `{}` → documents. 답장이 필요하다고 분석됐고 초안이 아직 승인(APPROVED·EDITED)되지 않은 메일. 최신순 최대 5통. 실제로 답장을 보냈는지는 알 수 없다
+             *     - createTask `{title, due?}` → task. 사용자가 계획을 승인해 만든 것이므로 origin=manual이고 승인함에 올리지 않는다
+             *     - createDraft `{documentId}` 또는 `{fromStep}`(앞의 listUnansweredMails·searchMemory 단계의 문서들) → documents. 초안이 없는 메일·카톡에만 만들어 승인함에 올린다(자율 단계 설정을 따름). 이미 있으면 그대로 둔다. 보내지 않는다
+             *     - listEvents, createEvent, updateEvent, findFreeSlots 는 단계 6B에서 추가한다. 그 전에는 계획에 나오지 않는다
              * @enum {string}
              */
             tool: "searchMemory" | "listUnansweredMails" | "createTask" | "listEvents" | "createEvent" | "updateEvent" | "findFreeSlots" | "createDraft";
@@ -1074,10 +1123,23 @@ export interface components {
             };
             /** @enum {string} */
             status: "PENDING" | "RUNNING" | "DONE" | "FAILED" | "SKIPPED";
-            result?: {
-                [key: string]: unknown;
-            } | null;
+            result?: components["schemas"]["PlanStepResult"] | null;
             error?: string | null;
+        };
+        PlanStepResult: {
+            /** @description 사람이 읽는 한 줄 결과 */
+            summary: string;
+            /** @description searchMemory에서 찾았을 때 */
+            answer?: string;
+            citations?: components["schemas"]["Citation"][];
+            documents?: {
+                /** Format: int64 */
+                id: number;
+                title: string;
+                /** @description 예: 초안을 만듦, 이미 초안이 있음 */
+                note?: string;
+            }[];
+            task?: components["schemas"]["Task"];
         };
         Plan: {
             /** Format: int64 */
@@ -1085,6 +1147,10 @@ export interface components {
             command?: string;
             /** @enum {string} */
             status: "PLANNED" | "RUNNING" | "DONE" | "FAILED";
+            /** @description 계획을 만들 수 없는 이유(steps가 빈 배열일 때) */
+            message?: string;
+            /** Format: date-time */
+            createdAt?: string;
             steps: components["schemas"]["PlanStep"][];
         };
         Alert: {
@@ -1369,6 +1435,37 @@ export interface operations {
                     };
                 };
             };
+            /** @description `GMAIL_NOT_CONFIGURED`. 클라이언트 ID·시크릿이 설정되지 않음 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getGmailCallback: {
+        parameters: {
+            query?: {
+                code?: string;
+                state?: string;
+                error?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 화면으로 이동 */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     postGmailSync: {
@@ -1380,16 +1477,34 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 동기화 시작 */
+            /** @description 새 메일을 문서로 접수함. 처리는 뒤에서 진행 */
             202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        fetched?: number;
-                        skippedDuplicates?: number;
+                        fetched: number;
+                        skippedDuplicates: number;
                     };
+                };
+            };
+            /** @description `GMAIL_NOT_CONNECTED`. 연결되지 않았거나 승인이 만료됨 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `GMAIL_UNAVAILABLE`. Gmail 호출 실패 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -1696,6 +1811,24 @@ export interface operations {
                     "application/json": components["schemas"]["Plan"];
                 };
             };
+            /** @description `INVALID`. 명령이 비었거나 500자를 넘음 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `LLM_UNAVAILABLE` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     getAgentPlansById: {
@@ -1718,6 +1851,7 @@ export interface operations {
                     "application/json": components["schemas"]["Plan"];
                 };
             };
+            404: components["responses"]["Error"];
         };
     };
     postAgentPlansByIdExecute: {
@@ -1731,13 +1865,23 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 실행 시작 */
+            /** @description 실행 시작 (status=RUNNING) */
             202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["Plan"];
+                };
+            };
+            404: components["responses"]["Error"];
+            /** @description `CONFLICT`. PLANNED가 아니거나 단계가 없음 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
