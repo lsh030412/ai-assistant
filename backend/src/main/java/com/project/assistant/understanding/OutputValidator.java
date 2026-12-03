@@ -96,10 +96,31 @@ final class OutputValidator {
 			summary = null;
 		}
 
-		return new Understanding(category, confidence, summary, tasks(root.path("tasks"), evidence, warnings),
-				events(root.path("events"), evidence, warnings),
-				companies(root.path("companies"), evidence, warnings), amounts(root.path("amounts"), evidence, warnings),
-				warnings, needsReply(root), replyDraft(root, warnings), receipt(root.path("receipt")));
+		// AI에게 내리는 지시처럼 보이는 줄이 있으면 그 앞 내용만 근거로 인정한다.
+		int instruction = InstructionDetector.firstInstructionLine(evidence.source());
+		String trusted = instruction < 0 ? null : squash(evidence.source().substring(0, instruction));
+		if (trusted != null) {
+			warnings.add(new Warning("instruction",
+					"AI에게 내리는 지시처럼 보이는 문구가 있습니다. 그 줄부터의 내용으로는 할 일·일정·거래처·금액을 만들지 않았습니다."));
+		}
+		Proof proof = text -> evidence.resolve(text)
+			.filter(found -> trusted == null || trusted.contains(squash(found)));
+
+		return new Understanding(category, confidence, summary, tasks(root.path("tasks"), proof, warnings),
+				events(root.path("events"), proof, warnings), companies(root.path("companies"), proof, warnings),
+				amounts(root.path("amounts"), proof, warnings), warnings, needsReply(root), replyDraft(root, warnings),
+				receipt(root.path("receipt")));
+	}
+
+	/** 근거 문장을 확인해 저장할 문장을 돌려준다. 인정하지 않으면 비어 있다. */
+	private interface Proof {
+
+		Optional<String> resolve(String evidence);
+
+	}
+
+	private static String squash(String s) {
+		return s.replaceAll("\\s+", "");
 	}
 
 	private static boolean needsReply(JsonNode root) {
@@ -140,7 +161,7 @@ final class OutputValidator {
 				amount(node.path("total")), items);
 	}
 
-	private List<TaskItem> tasks(JsonNode node, EvidenceMatcher evidence, List<Warning> warnings) {
+	private List<TaskItem> tasks(JsonNode node, Proof evidence, List<Warning> warnings) {
 		List<TaskItem> result = new ArrayList<>();
 		Set<String> seen = new HashSet<>();
 		for (JsonNode item : array(node)) {
@@ -160,7 +181,7 @@ final class OutputValidator {
 			}
 			Optional<String> proof = evidence.resolve(text(item.path("evidence")));
 			if (proof.isEmpty()) {
-				warnings.add(new Warning("tasks", "할 일 '" + title + "': 원문에서 근거를 찾지 못해 버렸습니다."));
+				warnings.add(new Warning("tasks", "할 일 '" + title + "': 원문에서 인정할 근거를 찾지 못해 버렸습니다."));
 				continue;
 			}
 			if (seen.add(title + "|" + due)) {
@@ -170,7 +191,7 @@ final class OutputValidator {
 		return result;
 	}
 
-	private List<EventItem> events(JsonNode node, EvidenceMatcher evidence, List<Warning> warnings) {
+	private List<EventItem> events(JsonNode node, Proof evidence, List<Warning> warnings) {
 		List<EventItem> result = new ArrayList<>();
 		Set<String> seen = new HashSet<>();
 		for (JsonNode item : array(node)) {
@@ -202,7 +223,7 @@ final class OutputValidator {
 			}
 			Optional<String> proof = evidence.resolve(text(item.path("evidence")));
 			if (proof.isEmpty()) {
-				warnings.add(new Warning("events", "일정 '" + title + "': 원문에서 근거를 찾지 못해 버렸습니다."));
+				warnings.add(new Warning("events", "일정 '" + title + "': 원문에서 인정할 근거를 찾지 못해 버렸습니다."));
 				continue;
 			}
 			if (seen.add(title + "|" + startAt)) {
@@ -212,7 +233,7 @@ final class OutputValidator {
 		return result;
 	}
 
-	private List<CompanyItem> companies(JsonNode node, EvidenceMatcher evidence, List<Warning> warnings) {
+	private List<CompanyItem> companies(JsonNode node, Proof evidence, List<Warning> warnings) {
 		List<CompanyItem> result = new ArrayList<>();
 		Set<String> seen = new HashSet<>();
 		for (JsonNode item : array(node)) {
@@ -227,7 +248,7 @@ final class OutputValidator {
 			}
 			Optional<String> proof = evidence.resolve(text(item.path("evidence")));
 			if (proof.isEmpty()) {
-				warnings.add(new Warning("entities", "거래처 '" + name + "': 원문에서 근거를 찾지 못해 버렸습니다."));
+				warnings.add(new Warning("entities", "거래처 '" + name + "': 원문에서 인정할 근거를 찾지 못해 버렸습니다."));
 				continue;
 			}
 			if (seen.add(NameNormalizer.key(name))) {
@@ -237,7 +258,7 @@ final class OutputValidator {
 		return result;
 	}
 
-	private List<AmountItem> amounts(JsonNode node, EvidenceMatcher evidence, List<Warning> warnings) {
+	private List<AmountItem> amounts(JsonNode node, Proof evidence, List<Warning> warnings) {
 		List<AmountItem> result = new ArrayList<>();
 		Set<Long> seen = new HashSet<>();
 		for (JsonNode item : array(node)) {
@@ -248,7 +269,7 @@ final class OutputValidator {
 			}
 			Optional<String> proof = evidence.resolve(text(item.path("evidence")));
 			if (proof.isEmpty()) {
-				warnings.add(new Warning("entities", "금액 " + value + "원: 원문에서 근거를 찾지 못해 버렸습니다."));
+				warnings.add(new Warning("entities", "금액 " + value + "원: 원문에서 인정할 근거를 찾지 못해 버렸습니다."));
 				continue;
 			}
 			if (seen.add(value)) {
