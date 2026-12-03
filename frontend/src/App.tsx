@@ -1,4 +1,5 @@
 import { NavLink, Route, Routes } from 'react-router';
+import DocumentDetail from './pages/DocumentDetail';
 import HealthStatus from './pages/HealthStatus';
 import Inbox from './pages/Inbox';
 import Placeholder from './pages/Placeholder';
@@ -31,7 +32,7 @@ export default function App() {
             .map(({ path, title }) => (
               <Route key={path} path={path} element={<Placeholder title={title} />} />
             ))}
-          <Route path="/documents/:id" element={<Placeholder title="문서 상세" />} />
+          <Route path="/documents/:id" element={<DocumentDetail />} />
           <Route path="*" element={<h1>페이지를 찾을 수 없습니다</h1>} />
         </Routes>
       </main>

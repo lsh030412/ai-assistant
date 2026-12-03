@@ -28,3 +28,20 @@ server:
 app:
   # 원본 파일을 저장하는 폴더 (저장소 밖 로컬 폴더, .gitignore에 uploads/ 있음)
   upload-dir: ${UPLOAD_DIR:uploads}
+  llm:
+    # 클라우드 LLM(Groq의 OpenAI 호환 API). 키와 모델은 환경 변수로만 받는다.
+    base-url: https://api.groq.com/openai/v1
+    api-key: ${CLOUD_LLM_API_KEY:}
+    model: ${CLOUD_LLM_MODEL:}
+    # 무료 한도(분당·일일)를 아끼기 위한 호출 간격과 재시도(429·503·시간 초과)
+    min-interval-ms: 2500
+    max-attempts: 4
+    retry-backoff-ms: 8000
+    timeout-seconds: 90
+  understanding:
+    # 모델에 보내는 본문의 최대 글자 수. 넘으면 앞부분만 보내고 warnings에 적는다.
+    max-input-chars: 12000
+    # 모델이 고쳐 적은 근거를 원문 문장으로 바로잡을 때 요구하는 유사도
+    evidence-similarity: 0.85
+    # 분류를 다른 질문으로 한 번 더 물어 답이 다르면 확인 필요로 표시한다(호출이 문서당 1번 늘어난다). 효과가 확인되지 않아 기본은 끈다.
+    cross-check: false

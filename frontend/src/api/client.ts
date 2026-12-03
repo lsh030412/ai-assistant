@@ -55,3 +55,17 @@ export function uploadDocument(file: File): Promise<UploadResult> {
   // Content-Type은 브라우저가 경계 문자열과 함께 정한다.
   return request<UploadResult>('/api/uploads', { method: 'POST', body: form });
 }
+
+export type DocumentDetail = components['schemas']['DocumentDetail'];
+
+export const getDocument = (id: number | string) => request<DocumentDetail>(`/api/documents/${id}`);
+
+/** 실패한 문서를 다시 처리한다. 접수되면 UPLOADED 상태가 된다. */
+export const reprocessDocument = (id: number | string) =>
+  request<UploadResult>(`/api/documents/${id}/reprocess`, { method: 'POST' });
+
+/** 확신도가 이 값보다 낮으면 화면에 "확인 필요"를 보인다. */
+export const CONFIDENCE_THRESHOLD = 0.7;
+
+export const needsCheck = (confidence: number | null | undefined) =>
+  confidence != null && confidence < CONFIDENCE_THRESHOLD;

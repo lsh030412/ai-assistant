@@ -1,5 +1,6 @@
 package com.project.assistant.api;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 
@@ -16,9 +17,12 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.project.assistant.common.Zones;
 import com.project.assistant.document.Document;
 import com.project.assistant.document.DocumentService;
 import com.project.assistant.document.DocumentStatus;
+import com.project.assistant.document.Warning;
+import com.project.assistant.understanding.ExtractionStore;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -29,8 +33,11 @@ public class DocumentController {
 
 	private final DocumentService service;
 
-	public DocumentController(DocumentService service) {
+	private final ExtractionStore extractions;
+
+	public DocumentController(DocumentService service, ExtractionStore extractions) {
 		this.service = service;
+		this.extractions = extractions;
 	}
 
 	public record UploadResult(long documentId, DocumentStatus status) {
@@ -45,11 +52,27 @@ public class DocumentController {
 	public record DocumentPage(List<DocumentSummary> items, long total) {
 	}
 
-	/** 계약의 DocumentDetail. 분류·요약·추출 결과는 단계 2부터 채워지고, 지금은 비어 있다. */
+	/** 계약의 Task */
+	public record TaskDto(long id, String title, LocalDate due, boolean done, String note, String origin,
+			String evidence, Long sourceDocumentId) {
+	}
+
+	/** 계약의 Event. 시각은 한국 시간(+09:00)으로 돌려준다. */
+	public record EventDto(long id, String title, OffsetDateTime start, OffsetDateTime end, boolean allDay,
+			String location, String note, String origin, String evidence, Long sourceDocumentId, String syncState) {
+	}
+
+	/** 계약의 Entity */
+	public record EntityDto(long id, String name, String type, Long value, List<String> aliases, String evidence,
+			long sourceDocumentId) {
+	}
+
+	/** 계약의 DocumentDetail */
 	public record DocumentDetail(long id, String source, String fileType, String originalFilename, String title,
 			OffsetDateTime receivedAt, DocumentStatus status, String category, Float confidence,
 			OffsetDateTime createdAt, String sender, String summary, String rawText, boolean hasOriginal,
-			String failureReason, List<Object> tasks, List<Object> events, List<Object> entities) {
+			String processedBy, String failureReason, List<TaskDto> tasks, List<EventDto> events,
+			List<EntityDto> entities, List<Warning> warnings) {
 	}
 
 	@PostMapping(path = "/api/uploads", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -71,10 +94,32 @@ public class DocumentController {
 	@GetMapping("/api/documents/{id}")
 	public DocumentDetail get(@PathVariable long id) {
 		Document d = service.get(id);
+		List<TaskDto> tasks = extractions.tasks(id)
+			.stream()
+			.map(t -> new TaskDto(t.id(), t.title(), t.due(), t.done(), t.note(), t.origin(), t.evidence(),
+					t.sourceDocumentId()))
+			.toList();
+		List<EventDto> events = extractions.events(id)
+			.stream()
+			.map(e -> new EventDto(e.id(), e.title(), kst(e.start()), kst(e.end()), e.allDay(), e.location(),
+					e.note(), e.origin(), e.evidence(), e.sourceDocumentId(), "LOCAL_ONLY"))
+			.toList();
+		List<EntityDto> entities = extractions.entities(id)
+			.stream()
+			.map(e -> new EntityDto(e.id(), e.name(), e.type(), e.value(), e.aliases(), e.evidence(),
+					e.sourceDocumentId()))
+			.toList();
 		return new DocumentDetail(d.getId(), d.getSource(), d.getFileType().value(), d.getOriginalFilename(),
-				d.getTitle(), d.getReceivedAt(), d.getStatus(), d.getCategory(), d.getConfidence(), d.getCreatedAt(),
-				d.getSender(), d.getSummary(), d.getRawText(), d.getStoredPath() != null, d.getFailureReason(),
-				List.of(), List.of(), List.of());
+				d.getTitle(), kst(d.getReceivedAt()), d.getStatus(), d.getCategory(), d.getConfidence(),
+				kst(d.getCreatedAt()), d.getSender(), d.getSummary(), d.getRawText(), d.getStoredPath() != null,
+				d.getProcessedBy(), d.getFailureReason(), tasks, events, entities, service.warningsOf(d));
+	}
+
+	@PostMapping("/api/documents/{id}/reprocess")
+	public ResponseEntity<UploadResult> reprocess(@PathVariable long id) {
+		Document document = service.reprocess(id);
+		return ResponseEntity.status(HttpStatus.ACCEPTED)
+			.body(new UploadResult(document.getId(), document.getStatus()));
 	}
 
 	@GetMapping("/api/documents/{id}/original")
@@ -90,9 +135,15 @@ public class DocumentController {
 			.body(content);
 	}
 
+	/** 시각은 한국 시간(+09:00)으로 돌려준다. */
+	private static OffsetDateTime kst(OffsetDateTime time) {
+		return time == null ? null : time.atZoneSameInstant(Zones.KST).toOffsetDateTime();
+	}
+
 	private static DocumentSummary summary(Document d) {
 		return new DocumentSummary(d.getId(), d.getSource(), d.getFileType().value(), d.getOriginalFilename(),
-				d.getTitle(), d.getReceivedAt(), d.getStatus(), d.getCategory(), d.getConfidence(), d.getCreatedAt());
+				d.getTitle(), kst(d.getReceivedAt()), d.getStatus(), d.getCategory(), d.getConfidence(),
+				kst(d.getCreatedAt()));
 	}
 
 }

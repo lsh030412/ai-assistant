@@ -21,7 +21,6 @@ afterEach(() => {
 
 it.each([
   ['/', 'Inbox'],
-  ['/documents/1', '문서 상세'],
   ['/approvals', 'Approvals'],
   ['/ask', 'Ask'],
   ['/agent', 'Agent'],
