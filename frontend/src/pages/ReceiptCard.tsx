@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getReceipt, originalUrl, updateReceipt, type Receipt } from '../api/client';
+import { getReceipt, originalUrl, updateReceipt, type Receipt, type ReceiptUpdate } from '../api/client';
 
 type ItemForm = { name: string; quantity: string; price: string };
 type Form = { vendor: string; date: string; total: string; items: ItemForm[] };
@@ -19,8 +19,15 @@ function toForm(receipt: Receipt): Form {
 
 const num = (text: string) => (text.trim() === '' ? undefined : Number(text));
 
-/** 영수증: 원본 이미지, 읽어 낸 필드(고칠 수 있다), 검증 경고. 경비 등록은 승인함(단계 4)에서 한다. */
-export default function ReceiptCard({ receiptId, documentId }: { receiptId: number; documentId: number }) {
+type Props = {
+  receiptId: number;
+  documentId: number;
+  /** 승인함에서 쓸 때: 저장 대신 승인(경비 등록)한다. changed는 값을 고쳤는지. */
+  onRegister?: (update: ReceiptUpdate, changed: boolean) => Promise<void>;
+};
+
+/** 영수증: 원본 이미지, 읽어 낸 필드(고칠 수 있다), 검증 경고. 경비 등록은 승인함에서 한다. */
+export default function ReceiptCard({ receiptId, documentId, onRegister }: Props) {
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [form, setForm] = useState<Form | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -58,21 +65,26 @@ export default function ReceiptCard({ receiptId, documentId }: { receiptId: numb
   const changeItem = (index: number, next: Partial<ItemForm>) =>
     change({ items: form.items.map((item, i) => (i === index ? { ...item, ...next } : item)) });
 
+  const changed = JSON.stringify(form) !== JSON.stringify(toForm(receipt));
+  const current = (): ReceiptUpdate => ({
+    vendor: form.vendor.trim() || undefined,
+    date: form.date || undefined,
+    total: num(form.total),
+    items: form.items.map((item) => ({ name: item.name, quantity: num(item.quantity), price: num(item.price) })),
+  });
+
   const save = async () => {
+    if (onRegister) {
+      setSaving(true);
+      await onRegister(current(), changed);
+      setSaving(false);
+      return;
+    }
     setSaving(true);
     setError(null);
     setMessage(null);
     try {
-      const saved = await updateReceipt(receiptId, {
-        vendor: form.vendor.trim() || undefined,
-        date: form.date || undefined,
-        total: num(form.total),
-        items: form.items.map((item) => ({
-          name: item.name,
-          quantity: num(item.quantity),
-          price: num(item.price),
-        })),
-      });
+      const saved = await updateReceipt(receiptId, current());
       setReceipt(saved);
       setForm(toForm(saved));
       setMessage('저장했습니다.');
@@ -158,7 +170,7 @@ export default function ReceiptCard({ receiptId, documentId }: { receiptId: numb
         )}
         {editable && (
           <button type="submit" disabled={saving}>
-            저장
+            {!onRegister ? '저장' : changed ? '수정 후 승인(경비 등록)' : '승인(경비 등록)'}
           </button>
         )}
         {message && <p role="status">{message}</p>}

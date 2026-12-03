@@ -85,3 +85,31 @@ export const updateReceipt = (id: number, update: ReceiptUpdate) =>
 
 /** 올린 원본 파일의 주소 */
 export const originalUrl = (documentId: number) => `${apiBase()}/api/documents/${documentId}/original`;
+
+export type Category = components['schemas']['Category'];
+export const CATEGORIES: Category[] = ['견적/주문', '결제/정산', '일정/약속', '문의/요청', '서류/증빙', '공지/광고', '기타'];
+
+export type ApprovalItem = components['schemas']['ApprovalItem'];
+export type ActionLog = components['schemas']['ActionLog'];
+export type AutonomyLevel = components['schemas']['AutonomyLevel'];
+export type AutonomySettings = components['schemas']['AutonomySettings'];
+export type ApprovalEdit = NonNullable<
+  paths['/api/approvals/{id}/edit']['post']['requestBody']
+>['content']['application/json'];
+
+const sendJson = (method: string, body: unknown): RequestInit => ({
+  method,
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+});
+
+export const listApprovals = () => request<{ items: ApprovalItem[]; total: number }>('/api/approvals');
+export const approveItem = (id: number) => request<ApprovalItem>(`/api/approvals/${id}/approve`, { method: 'POST' });
+export const rejectItem = (id: number) => request<ApprovalItem>(`/api/approvals/${id}/reject`, { method: 'POST' });
+export const editApproval = (id: number, edit: ApprovalEdit) =>
+  request<ApprovalItem>(`/api/approvals/${id}/edit`, sendJson('POST', edit));
+export const listActions = () => request<{ items: ActionLog[]; total: number }>('/api/actions');
+export const undoAction = (id: number) => request<ActionLog>(`/api/actions/${id}/undo`, { method: 'POST' });
+export const getAutonomy = () => request<AutonomySettings>('/api/settings/autonomy');
+export const updateAutonomy = (changes: AutonomySettings) =>
+  request<AutonomySettings>('/api/settings/autonomy', sendJson('PUT', changes));
