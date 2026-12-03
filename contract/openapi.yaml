@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: AI 업무 비서 API (프로젝트명 미정)
-  version: 0.4.0
+  version: 0.5.0
   description: |
     프론트와 백엔드의 단일 접점. 변경은 사용자 승인 후에만 한다.
 
@@ -12,6 +12,7 @@ info:
     - 0.2.0 (2026-12-02): 단계 1(입력·저장) 확정. 문서 필드 추가(fileType, originalFilename, receivedAt, sender), 상태 전이와 업로드 규칙 명시, 업로드·문서 경로의 오류 응답 추가, 모든 작업에 operationId 추가. 기존 필드는 그대로이고 추가 필드는 모두 선택.
     - 0.3.0 (2026-12-02): 단계 2(이해 파이프라인) 확정. 일정 시각의 시간대·종일 표기 규칙 명시(Event), 문서 상세에 warnings 추가, Entity에 value 추가, confidence 범위(0~1) 명시, 처리에 실패한 문서를 다시 처리하는 POST /api/documents/{id}/reprocess 추가. 기존 필드는 그대로이고 추가 항목은 모두 선택.
     - 0.4.0 (2026-12-03): 단계 3(영수증 글자 읽기·답장 초안) 확정. 문서 상세에 needsReply와 draft 추가, 이미지의 rawText와 receiptId 규칙 명시, 영수증 수정 규칙과 오류 응답 명시. 추가 항목은 모두 선택.
+    - 0.5.0 (2026-12-03): 단계 4(승인함·자율 단계·되돌리기) 확정. 승인 항목 생성·처리·되돌리기 규칙과 오류 응답 명시, ApprovalItem에 title·category, ActionLog에 approvalId·documentId·autonomy, Task·Event에 approvalStatus·approvalId 추가. 추가 항목은 모두 선택.
 
     공통 규칙
     - JSON, UTF-8, 날짜시간은 ISO-8601 문자열 (날짜만이면 YYYY-MM-DD)
@@ -239,7 +240,7 @@ paths:
       summary: 영수증 필드 수정
       description: |
         보낸 값으로 vendor, date, total, items를 통째로 바꾸고(빠진 값은 비운다) warnings를 다시 계산한다.
-        PENDING 상태에서만 고칠 수 있다. 경비 등록(승인)은 단계 4의 승인함에서 한다.
+        PENDING 상태에서만 고칠 수 있다. 경비 등록(승인)은 승인함에서 한다.
       parameters: [{ $ref: '#/components/parameters/Id' }]
       requestBody:
         required: true
@@ -262,6 +263,17 @@ paths:
       operationId: getApprovals
       tags: [approvals]
       summary: 승인 대기 항목
+      description: |
+        최신순. 필터를 안 주면 모든 상태를 돌려준다. `total`은 필터를 적용한 개수.
+
+        **항목이 생기는 때**: 문서가 READY가 될 때 AI 결과마다 하나씩 만든다.
+        할 일(task)·일정(event)·답장 초안(draft)·영수증(receipt)마다 하나, 분류 확신도가 기준값(기본 0.7) 미만이면 분류(category) 하나.
+
+        **자율 단계**(만드는 시점의 설정을 따른다)
+        - APPROVAL: PENDING으로 두고 사람을 기다린다.
+        - AUTO: 바로 승인 처리하고 실행 이력에 남긴다.
+        - NOTIFY: AUTO와 똑같이 바로 처리하되, 실행 이력의 autonomy가 NOTIFY라 화면에서 알려 준다(지연 실행은 하지 않는다).
+        - 경고가 있는 영수증은 설정과 관계없이 PENDING이다.
       parameters:
         - name: type
           in: query
@@ -287,6 +299,12 @@ paths:
       operationId: postApprovalsByIdApprove
       tags: [approvals]
       summary: 승인
+      description: |
+        PENDING 항목만 처리한다(아니면 409 `CONFLICT`). 처리하면 실행 이력이 하나 생긴다. 어떤 승인도 외부로 발송하지 않는다.
+        - draft: bodyFinal = bodyOriginal
+        - receipt: 경비 등록(영수증 status=REGISTERED). 날짜나 합계가 비어 있으면 400 `INVALID`
+        - task·event: 승인 상태가 APPROVED가 된다
+        - category: AI가 고른 분류(suggestedCategory)를 확정한다
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
         '200':
@@ -294,11 +312,18 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ApprovalItem' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
   /api/approvals/{id}/edit:
     post:
       operationId: postApprovalsByIdEdit
       tags: [approvals]
       summary: 수정 후 승인 (수정 전후 모두 저장)
+      description: |
+        항목 type에 맞는 필드 하나를 보낸다(draft=bodyFinal, task=task, event=event, receipt=receipt, category=category).
+        status는 EDITED가 된다. 초안은 bodyOriginal을 바꾸지 않고 bodyFinal에 저장한다. task·event·receipt는 보낸 값으로 통째로 바꾼다.
+        맞는 필드가 없거나 값이 잘못되면 400 `INVALID`, PENDING이 아니면 409 `CONFLICT`.
       parameters: [{ $ref: '#/components/parameters/Id' }]
       requestBody:
         required: true
@@ -309,7 +334,7 @@ paths:
               description: type별 수정 내용. draft는 bodyFinal, task/event는 해당 필드, category는 category
               properties:
                 bodyFinal: { type: string }
-                category: { type: string }
+                category: { $ref: '#/components/schemas/Category' }
                 task: { $ref: '#/components/schemas/TaskInput' }
                 event: { $ref: '#/components/schemas/EventInput' }
                 receipt: { $ref: '#/components/schemas/ReceiptUpdate' }
@@ -319,11 +344,17 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ApprovalItem' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
   /api/approvals/{id}/reject:
     post:
       operationId: postApprovalsByIdReject
       tags: [approvals]
       summary: 거절
+      description: |
+        PENDING 항목만(아니면 409). 아무것도 지우지 않고 상태만 REJECTED로 바꾼다. 영수증은 status=REJECTED,
+        분류는 지금 값을 그대로 둔다. 거절도 실행 이력에 남고 되돌릴 수 있다.
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
         '200':
@@ -331,11 +362,14 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ApprovalItem' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
   /api/actions:
     get:
       operationId: getActions
       tags: [approvals]
       summary: 실행 이력
+      description: 최신순. 사람이 처리한 것과 자율 단계로 자동 처리한 것을 모두 담는다.
       responses:
         '200':
           description: OK
@@ -354,6 +388,9 @@ paths:
       operationId: postActionsByIdUndo
       tags: [approvals]
       summary: 되돌리기 (구글 캘린더에 쓴 일정은 구글에서도 원복)
+      description: |
+        그 실행 전의 상태로 돌린다. 승인 항목은 PENDING, 수정한 값(초안 bodyFinal, task·event·receipt 필드, 분류)은 이전 값이 된다.
+        할 일·일정은 지우지 않고 승인 대기로 돌린다. 이미 되돌린 실행은 409 `CONFLICT`.
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
         '200':
@@ -361,6 +398,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ActionLog' }
+        '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
 
   # ---------------- 기억 ----------------
@@ -785,6 +823,7 @@ paths:
       operationId: putSettingsAutonomy
       tags: [settings]
       summary: 자율 단계 변경
+      description: 보낸 항목만 바꾸고 전체 설정을 돌려준다. 이후에 생기는 승인 항목에만 적용한다. googleCalendarWrite는 저장만 하며 구글 연동(단계 6B)부터 쓴다.
       requestBody:
         required: true
         content:
@@ -796,6 +835,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AutonomySettings' }
+        '400': { $ref: '#/components/responses/Error' }
   /api/settings/model:
     get:
       operationId: getSettingsModel
@@ -909,7 +949,7 @@ components:
           format: float
           minimum: 0
           maximum: 1
-          description: 분류 확신도. 기준값보다 낮으면 사람이 분류를 고른다(승인함 category 항목). 기준값은 서버 설정
+          description: 분류 확신도. 기준값(서버 설정, 기본 0.7)보다 낮으면 사람이 분류를 고른다(승인함 category 항목)
         createdAt: { type: string, format: date-time }
     DocumentDetail:
       allOf:
@@ -998,6 +1038,8 @@ components:
             origin: { type: string, enum: [manual, ai] }
             evidence: { type: string, nullable: true, description: 원문 근거. origin=ai이면 항상 있고 원문에 그대로 있는 문장이다 }
             sourceDocumentId: { type: integer, format: int64, nullable: true }
+            approvalStatus: { $ref: '#/components/schemas/ApprovalStatus' }
+            approvalId: { type: integer, format: int64, nullable: true, description: AI가 만든 항목의 승인 항목 id }
     EventInput:
       type: object
       required: [title, start]
@@ -1026,6 +1068,8 @@ components:
             origin: { type: string, enum: [manual, ai, google] }
             evidence: { type: string, nullable: true, description: 원문 근거. origin=ai이면 항상 있고 원문에 그대로 있는 문장이다 }
             sourceDocumentId: { type: integer, format: int64, nullable: true }
+            approvalStatus: { $ref: '#/components/schemas/ApprovalStatus' }
+            approvalId: { type: integer, format: int64, nullable: true, description: AI가 만든 항목의 승인 항목 id }
             googleEventId: { type: string, nullable: true }
             syncState:
               type: string
@@ -1037,7 +1081,7 @@ components:
     ReplyDraft:
       type: object
       required: [body, createdAt]
-      description: AI가 만든 답장 초안. 읽기 전용이며 어디로도 발송되지 않는다. 승인·수정은 단계 4의 승인함에서 한다
+      description: AI가 만든 답장 초안(원본). 어디로도 발송되지 않는다. 승인·수정은 승인함에서 하며 수정본은 ApprovalItem.bodyFinal에 있다
       properties:
         body: { type: string }
         createdAt: { type: string, format: date-time }
@@ -1093,6 +1137,7 @@ components:
         status: { $ref: '#/components/schemas/ApprovalStatus' }
         autonomy: { $ref: '#/components/schemas/AutonomyLevel' }
         documentId: { type: integer, format: int64, nullable: true }
+        title: { type: string, description: "목록에 보일 제목(할 일 제목, 상호, 문서 제목 등)" }
         createdAt: { type: string, format: date-time }
         bodyOriginal: { type: string, nullable: true, description: draft 전용 }
         bodyFinal: { type: string, nullable: true, description: draft 전용 }
@@ -1104,6 +1149,7 @@ components:
         task: { $ref: '#/components/schemas/Task' }
         event: { $ref: '#/components/schemas/Event' }
         suggestedCategory: { $ref: '#/components/schemas/Category' }
+        category: { $ref: '#/components/schemas/Category' }
         confidence: { type: number, format: float, nullable: true }
         evidence: { type: string, nullable: true }
     ActionLog:
@@ -1114,11 +1160,14 @@ components:
         kind:
           type: string
           example: EVENT_CREATED
-          description: DRAFT_APPROVED, TASK_CREATED, EVENT_CREATED, EVENT_GOOGLE_WRITE, RECEIPT_REGISTERED 등
+          description: DRAFT_APPROVED, TASK_CREATED, EVENT_CREATED, RECEIPT_REGISTERED, CATEGORY_CONFIRMED, 거절은 DRAFT_REJECTED처럼 TYPE_REJECTED. 이후 단계에서 EVENT_GOOGLE_WRITE 등 추가
         summary: { type: string }
         at: { type: string, format: date-time }
         undoable: { type: boolean }
         undoneAt: { type: string, format: date-time, nullable: true }
+        approvalId: { type: integer, format: int64, nullable: true }
+        documentId: { type: integer, format: int64, nullable: true }
+        autonomy: { $ref: '#/components/schemas/AutonomyLevel' }
     AutonomyLevel:
       type: string
       enum: [AUTO, NOTIFY, APPROVAL]

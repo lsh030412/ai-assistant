@@ -202,7 +202,7 @@ export interface paths {
         /**
          * 영수증 필드 수정
          * @description 보낸 값으로 vendor, date, total, items를 통째로 바꾸고(빠진 값은 비운다) warnings를 다시 계산한다.
-         *     PENDING 상태에서만 고칠 수 있다. 경비 등록(승인)은 단계 4의 승인함에서 한다.
+         *     PENDING 상태에서만 고칠 수 있다. 경비 등록(승인)은 승인함에서 한다.
          */
         put: operations["putReceiptsById"];
         post?: never;
@@ -219,7 +219,19 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 승인 대기 항목 */
+        /**
+         * 승인 대기 항목
+         * @description 최신순. 필터를 안 주면 모든 상태를 돌려준다. `total`은 필터를 적용한 개수.
+         *
+         *     **항목이 생기는 때**: 문서가 READY가 될 때 AI 결과마다 하나씩 만든다.
+         *     할 일(task)·일정(event)·답장 초안(draft)·영수증(receipt)마다 하나, 분류 확신도가 기준값(기본 0.7) 미만이면 분류(category) 하나.
+         *
+         *     **자율 단계**(만드는 시점의 설정을 따른다)
+         *     - APPROVAL: PENDING으로 두고 사람을 기다린다.
+         *     - AUTO: 바로 승인 처리하고 실행 이력에 남긴다.
+         *     - NOTIFY: AUTO와 똑같이 바로 처리하되, 실행 이력의 autonomy가 NOTIFY라 화면에서 알려 준다(지연 실행은 하지 않는다).
+         *     - 경고가 있는 영수증은 설정과 관계없이 PENDING이다.
+         */
         get: operations["getApprovals"];
         put?: never;
         post?: never;
@@ -238,7 +250,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 승인 */
+        /**
+         * 승인
+         * @description PENDING 항목만 처리한다(아니면 409 `CONFLICT`). 처리하면 실행 이력이 하나 생긴다. 어떤 승인도 외부로 발송하지 않는다.
+         *     - draft: bodyFinal = bodyOriginal
+         *     - receipt: 경비 등록(영수증 status=REGISTERED). 날짜나 합계가 비어 있으면 400 `INVALID`
+         *     - task·event: 승인 상태가 APPROVED가 된다
+         *     - category: AI가 고른 분류(suggestedCategory)를 확정한다
+         */
         post: operations["postApprovalsByIdApprove"];
         delete?: never;
         options?: never;
@@ -255,7 +274,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 수정 후 승인 (수정 전후 모두 저장) */
+        /**
+         * 수정 후 승인 (수정 전후 모두 저장)
+         * @description 항목 type에 맞는 필드 하나를 보낸다(draft=bodyFinal, task=task, event=event, receipt=receipt, category=category).
+         *     status는 EDITED가 된다. 초안은 bodyOriginal을 바꾸지 않고 bodyFinal에 저장한다. task·event·receipt는 보낸 값으로 통째로 바꾼다.
+         *     맞는 필드가 없거나 값이 잘못되면 400 `INVALID`, PENDING이 아니면 409 `CONFLICT`.
+         */
         post: operations["postApprovalsByIdEdit"];
         delete?: never;
         options?: never;
@@ -272,7 +296,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 거절 */
+        /**
+         * 거절
+         * @description PENDING 항목만(아니면 409). 아무것도 지우지 않고 상태만 REJECTED로 바꾼다. 영수증은 status=REJECTED,
+         *     분류는 지금 값을 그대로 둔다. 거절도 실행 이력에 남고 되돌릴 수 있다.
+         */
         post: operations["postApprovalsByIdReject"];
         delete?: never;
         options?: never;
@@ -287,7 +315,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 실행 이력 */
+        /**
+         * 실행 이력
+         * @description 최신순. 사람이 처리한 것과 자율 단계로 자동 처리한 것을 모두 담는다.
+         */
         get: operations["getActions"];
         put?: never;
         post?: never;
@@ -306,7 +337,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 되돌리기 (구글 캘린더에 쓴 일정은 구글에서도 원복) */
+        /**
+         * 되돌리기 (구글 캘린더에 쓴 일정은 구글에서도 원복)
+         * @description 그 실행 전의 상태로 돌린다. 승인 항목은 PENDING, 수정한 값(초안 bodyFinal, task·event·receipt 필드, 분류)은 이전 값이 된다.
+         *     할 일·일정은 지우지 않고 승인 대기로 돌린다. 이미 되돌린 실행은 409 `CONFLICT`.
+         */
         post: operations["postActionsByIdUndo"];
         delete?: never;
         options?: never;
@@ -668,7 +703,10 @@ export interface paths {
         };
         /** 작업 유형별 자율 단계 조회 */
         get: operations["getSettingsAutonomy"];
-        /** 자율 단계 변경 */
+        /**
+         * 자율 단계 변경
+         * @description 보낸 항목만 바꾸고 전체 설정을 돌려준다. 이후에 생기는 승인 항목에만 적용한다. googleCalendarWrite는 저장만 하며 구글 연동(단계 6B)부터 쓴다.
+         */
         put: operations["putSettingsAutonomy"];
         post?: never;
         delete?: never;
@@ -766,7 +804,7 @@ export interface components {
             category?: components["schemas"]["Category"];
             /**
              * Format: float
-             * @description 분류 확신도. 기준값보다 낮으면 사람이 분류를 고른다(승인함 category 항목). 기준값은 서버 설정
+             * @description 분류 확신도. 기준값(서버 설정, 기본 0.7)보다 낮으면 사람이 분류를 고른다(승인함 category 항목)
              */
             confidence?: number;
             /** Format: date-time */
@@ -844,6 +882,12 @@ export interface components {
             evidence?: string | null;
             /** Format: int64 */
             sourceDocumentId?: number | null;
+            approvalStatus?: components["schemas"]["ApprovalStatus"];
+            /**
+             * Format: int64
+             * @description AI가 만든 항목의 승인 항목 id
+             */
+            approvalId?: number | null;
         };
         EventInput: {
             title: string;
@@ -875,13 +919,19 @@ export interface components {
             evidence?: string | null;
             /** Format: int64 */
             sourceDocumentId?: number | null;
+            approvalStatus?: components["schemas"]["ApprovalStatus"];
+            /**
+             * Format: int64
+             * @description AI가 만든 항목의 승인 항목 id
+             */
+            approvalId?: number | null;
             googleEventId?: string | null;
             /** @enum {string} */
             syncState?: "LOCAL_ONLY" | "PENDING_EXPORT" | "SYNCED" | "IMPORTED";
             /** @description 시간이 겹치는 다른 일정 id */
             conflicts?: number[];
         };
-        /** @description AI가 만든 답장 초안. 읽기 전용이며 어디로도 발송되지 않는다. 승인·수정은 단계 4의 승인함에서 한다 */
+        /** @description AI가 만든 답장 초안(원본). 어디로도 발송되지 않는다. 승인·수정은 승인함에서 하며 수정본은 ApprovalItem.bodyFinal에 있다 */
         ReplyDraft: {
             body: string;
             /** Format: date-time */
@@ -929,6 +979,8 @@ export interface components {
             autonomy?: components["schemas"]["AutonomyLevel"];
             /** Format: int64 */
             documentId?: number | null;
+            /** @description 목록에 보일 제목(할 일 제목, 상호, 문서 제목 등) */
+            title?: string;
             /** Format: date-time */
             createdAt: string;
             /** @description draft 전용 */
@@ -941,6 +993,7 @@ export interface components {
             task?: components["schemas"]["Task"];
             event?: components["schemas"]["Event"];
             suggestedCategory?: components["schemas"]["Category"];
+            category?: components["schemas"]["Category"];
             /** Format: float */
             confidence?: number | null;
             evidence?: string | null;
@@ -949,7 +1002,7 @@ export interface components {
             /** Format: int64 */
             id: number;
             /**
-             * @description DRAFT_APPROVED, TASK_CREATED, EVENT_CREATED, EVENT_GOOGLE_WRITE, RECEIPT_REGISTERED 등
+             * @description DRAFT_APPROVED, TASK_CREATED, EVENT_CREATED, RECEIPT_REGISTERED, CATEGORY_CONFIRMED, 거절은 DRAFT_REJECTED처럼 TYPE_REJECTED. 이후 단계에서 EVENT_GOOGLE_WRITE 등 추가
              * @example EVENT_CREATED
              */
             kind: string;
@@ -959,6 +1012,11 @@ export interface components {
             undoable: boolean;
             /** Format: date-time */
             undoneAt?: string | null;
+            /** Format: int64 */
+            approvalId?: number | null;
+            /** Format: int64 */
+            documentId?: number | null;
+            autonomy?: components["schemas"]["AutonomyLevel"];
         };
         /** @enum {string} */
         AutonomyLevel: "AUTO" | "NOTIFY" | "APPROVAL";
@@ -1437,6 +1495,9 @@ export interface operations {
                     "application/json": components["schemas"]["ApprovalItem"];
                 };
             };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     postApprovalsByIdEdit: {
@@ -1452,7 +1513,7 @@ export interface operations {
             content: {
                 "application/json": {
                     bodyFinal?: string;
-                    category?: string;
+                    category?: components["schemas"]["Category"];
                     task?: components["schemas"]["TaskInput"];
                     event?: components["schemas"]["EventInput"];
                     receipt?: components["schemas"]["ReceiptUpdate"];
@@ -1469,6 +1530,9 @@ export interface operations {
                     "application/json": components["schemas"]["ApprovalItem"];
                 };
             };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     postApprovalsByIdReject: {
@@ -1491,6 +1555,8 @@ export interface operations {
                     "application/json": components["schemas"]["ApprovalItem"];
                 };
             };
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     getActions: {
@@ -1536,6 +1602,7 @@ export interface operations {
                     "application/json": components["schemas"]["ActionLog"];
                 };
             };
+            404: components["responses"]["Error"];
             409: components["responses"]["Error"];
         };
     };
@@ -2182,6 +2249,7 @@ export interface operations {
                     "application/json": components["schemas"]["AutonomySettings"];
                 };
             };
+            400: components["responses"]["Error"];
         };
     };
     getSettingsModel: {
