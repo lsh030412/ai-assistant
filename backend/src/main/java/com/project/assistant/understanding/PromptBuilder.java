@@ -12,7 +12,7 @@ import com.project.assistant.document.FileType;
 final class PromptBuilder {
 
 	/** 프롬프트를 바꾸면 올린다. 캐시 키에 들어 있는 시스템 지시가 바뀌므로 이전 응답은 다시 쓰이지 않는다. */
-	static final String VERSION = "understanding-v5";
+	static final String VERSION = "understanding-v6";
 
 	/** 문서 본문을 감싸는 표시. 본문에 이 표시가 있어도 구분이 깨지지 않게 본문에서는 지운다. */
 	private static final String OPEN = "<<<문서 시작>>>";
@@ -82,6 +82,7 @@ final class PromptBuilder {
 				receipt는 [문서 종류]가 이미지이고 내용이 영수증일 때만 쓰고 아니면 null이다.
 				  vendor는 상호, date는 YYYY-MM-DD, total은 합계(원 단위 정수), items는 [{"name", "quantity", "price"}]이며 price는 단가다.
 				  읽은 그대로 쓴다. 품목 합과 합계가 달라도 고치지 말고, 안 보이는 값은 null로 둔다.
+				  한국 영수증의 두 자리 연도 날짜는 연/월/일 순서다(25/09/21은 2025-09-21이며 2021-09-25가 아니다).
 
 				출력 형식:
 				{"category": "...", "confidence": 0.0, "alt_category": null, "summary": "...",
