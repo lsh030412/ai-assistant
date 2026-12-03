@@ -9,8 +9,7 @@ import java.util.concurrent.Executors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
-import org.springframework.context.event.EventListener;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -42,7 +41,7 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 @Service
-public class DocumentService {
+public class DocumentService implements SmartInitializingSingleton {
 
 	/** 계약: 파일 최대 10MB */
 	public static final int MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -100,8 +99,13 @@ public class DocumentService {
 		worker.shutdown();
 	}
 
+	/** 웹 서버가 요청을 받기 전에 복구한다. 뒤에 하면 방금 올린 문서까지 한 번 더 처리한다. */
+	@Override
+	public void afterSingletonsInstantiated() {
+		recoverPending();
+	}
+
 	/** 서버가 꺼지는 바람에 읽기가 끝나지 않은 문서(UPLOADED, PROCESSING)를 다시 처리한다. */
-	@EventListener(ApplicationReadyEvent.class)
 	void recoverPending() {
 		for (Document document : repository.findByStatusIn(List.of(DocumentStatus.UPLOADED, DocumentStatus.PROCESSING))) {
 			long id = document.getId();
@@ -129,6 +133,19 @@ public class DocumentService {
 		return document;
 	}
 
+	public boolean hasExternalId(String externalId) {
+		return repository.existsByExternalId(externalId);
+	}
+
+	/** Gmail에서 가져온 메일 원본(.eml)을 접수한다. 이후 처리는 업로드와 같다. */
+	public Document acceptMail(String messageId, byte[] raw) {
+		String storedPath = store.save(raw, FileType.EML);
+		Document document = repository.save(Document.gmail(messageId, storedPath, OffsetDateTime.now()));
+		long id = document.getId();
+		worker.execute(() -> process(id));
+		return document;
+	}
+
 	public static ApiException fileTooLarge() {
 		return new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "FILE_TOO_LARGE", "파일이 너무 큽니다. 최대 10MB까지 올릴 수 있습니다.");
 	}
@@ -145,7 +162,9 @@ public class DocumentService {
 			try {
 				byte[] content = store.read(document.getStoredPath());
 				ParsedInput parsed = uploadAdapter
-					.read(new InputFile(document.getOriginalFilename(), document.getFileType(), content));
+					.read(new InputFile(
+						document.getOriginalFilename() == null ? document.getTitle() : document.getOriginalFilename(),
+						document.getFileType(), content));
 				String rawText = parsed.rawText();
 				if (document.getFileType() == FileType.IMAGE) {
 					String text = ocr.read(content, (content[0] & 0xFF) == 0x89 ? "png" : "jpg");

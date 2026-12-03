@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getAutonomy, updateAutonomy, type AutonomyLevel, type AutonomySettings } from '../api/client';
 import { APPROVAL_TYPE_LABEL } from './approvalLabels';
+import GmailSettings from './GmailSettings';
 
 const KEYS = ['draft', 'receipt', 'task', 'event', 'category'] as const;
 
@@ -70,6 +71,7 @@ export default function Settings() {
       )}
       {message && <p role="status">{message}</p>}
       {error && <p role="alert">{error}</p>}
+      <GmailSettings />
     </>
   );
 }
