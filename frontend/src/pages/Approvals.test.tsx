@@ -99,7 +99,11 @@ it('실행 이력에서 알림을 보이고 되돌린다', async () => {
 
 it('자율 단계를 바꾸면 그 항목만 저장하고 주의를 알린다', async () => {
   const calls = mockApi([]);
-  render(<Settings />);
+  render(
+    <MemoryRouter>
+      <Settings />
+    </MemoryRouter>,
+  );
 
   fireEvent.change(await screen.findByLabelText('답장 초안'), { target: { value: 'AUTO' } });
 

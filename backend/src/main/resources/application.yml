@@ -53,6 +53,17 @@ app:
     # 메모리를 아끼려고 쓰고 나면 곧 내린다
     keep-alive: 30s
     timeout-seconds: 180
+  # Gmail 가져오기(readonly). 클라이언트 값은 환경 변수로만 받는다.
+  gmail:
+    client-id: ${GMAIL_CLIENT_ID:}
+    client-secret: ${GMAIL_CLIENT_SECRET:}
+    redirect-uri: http://localhost:18080/api/gmail/callback
+    # 이 검색에 맞는 메일만 가져온다. 클라우드 모델로 보내도 되는 메일에만 라벨을 붙인다.
+    query: label:assistant
+    # 연결돼 있으면 이 간격으로 동기화한다. 0이면 끈다
+    poll-minutes: 10
+  # Gmail 연결 뒤 돌려보낼 화면 주소
+  frontend-url: http://localhost:5173
   approval:
     # 분류 확신도가 이 값보다 낮으면 승인함에 분류 항목을 만든다
     confidence-threshold: 0.7

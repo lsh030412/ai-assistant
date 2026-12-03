@@ -118,3 +118,18 @@ export type AskResponse = components['schemas']['AskResponse'];
 
 /** 업무 기억에 묻는다. 근거가 없으면 found=false */
 export const askMemory = (question: string) => request<AskResponse>('/api/memory/ask', sendJson('POST', { question }));
+
+export type Plan = components['schemas']['Plan'];
+export type PlanStep = components['schemas']['PlanStep'];
+export type IntegrationStatus = components['schemas']['IntegrationStatus'];
+export type GmailSyncResult =
+  paths['/api/gmail/sync']['post']['responses'][202]['content']['application/json'];
+
+/** 명령으로 계획만 만든다. 실행은 executePlan으로 승인해야 한다. */
+export const createPlan = (command: string) => request<Plan>('/api/agent/plans', sendJson('POST', { command }));
+export const getPlan = (id: number) => request<Plan>(`/api/agent/plans/${id}`);
+export const executePlan = (id: number) => request<Plan>(`/api/agent/plans/${id}/execute`, { method: 'POST' });
+
+export const getGmailStatus = () => request<IntegrationStatus>('/api/gmail/status');
+export const getGmailConnect = () => request<{ authUrl: string }>('/api/gmail/connect');
+export const syncGmail = () => request<GmailSyncResult>('/api/gmail/sync', { method: 'POST' });

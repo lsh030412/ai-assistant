@@ -10,4 +10,6 @@ public interface DocumentRepository extends JpaRepository<Document, Long>, JpaSp
 
 	List<Document> findByStatusIn(Collection<DocumentStatus> statuses);
 
+	boolean existsByExternalId(String externalId);
+
 }

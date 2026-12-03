@@ -73,7 +73,17 @@ public class Document {
 	@Column(nullable = false)
 	private OffsetDateTime updatedAt;
 
+	/** 가져온 곳의 식별자(Gmail 메시지 id). 올린 파일은 null */
+	private String externalId;
+
 	protected Document() {
+	}
+
+	/** Gmail에서 가져온 메일. 파일 이름은 없다. */
+	public static Document gmail(String messageId, String storedPath, OffsetDateTime now) {
+		Document document = new Document("gmail", FileType.EML, null, storedPath, "(제목 없음)", now);
+		document.externalId = messageId;
+		return document;
 	}
 
 	public Document(String source, FileType fileType, String originalFilename, String storedPath, String title,

@@ -119,6 +119,14 @@ public class ApprovalService {
 		}
 	}
 
+	/** 처리 뒤에 새로 만든 답장 초안 하나를 승인함에 올린다(자율 단계를 따른다). */
+	@Transactional
+	public void addDraft(long documentId) {
+		if (!byDocument(documentId).containsKey("draft:" + documentId)) {
+			create("draft", documentId, documentId, autonomy().get("draft"), null);
+		}
+	}
+
 	/** 문서를 다시 처리하거나 실패했을 때 그 문서의 승인 항목과 이력을 지운다. */
 	public void clear(long documentId) {
 		jdbc.update("DELETE FROM approval_items WHERE document_id = ?", documentId);

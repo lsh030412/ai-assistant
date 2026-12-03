@@ -22,6 +22,12 @@ public class FakeLlmConfig {
 
 	@Bean
 	@Primary
+	FakeGmailGateway fakeGmailGateway() {
+		return new FakeGmailGateway();
+	}
+
+	@Bean
+	@Primary
 	FakeEmbeddingGateway fakeEmbeddingGateway() {
 		return new FakeEmbeddingGateway();
 	}

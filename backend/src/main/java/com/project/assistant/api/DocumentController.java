@@ -140,7 +140,8 @@ public class DocumentController {
 		Document d = service.get(id);
 		byte[] content = service.original(d);
 		ContentDisposition disposition = ContentDisposition.inline()
-			.filename(d.getOriginalFilename(), StandardCharsets.UTF_8)
+			.filename(d.getOriginalFilename() == null ? "mail.eml" : d.getOriginalFilename(),
+					StandardCharsets.UTF_8)
 			.build();
 		return ResponseEntity.ok()
 			.contentType(MediaType.APPLICATION_OCTET_STREAM)

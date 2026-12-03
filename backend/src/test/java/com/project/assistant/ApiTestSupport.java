@@ -28,7 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** 실제 서버를 임의 포트로 띄우고 HTTP로 호출한다. 업로드 원본은 임시 폴더에 저장한다. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 		properties = { "app.llm.min-interval-ms=0", "app.llm.retry-backoff-ms=5", "app.ocr.retry-backoff-ms=5", "app.llm.max-attempts=3",
-				"app.understanding.cross-check=false" })
+				"app.understanding.cross-check=false", "app.gmail.poll-minutes=0" })
 @Import(FakeLlmConfig.class)
 abstract class ApiTestSupport {
 
@@ -49,6 +49,9 @@ abstract class ApiTestSupport {
 	FakeEmbeddingGateway embeddings;
 
 	@Autowired
+	FakeGmailGateway gmail;
+
+	@Autowired
 	JdbcTemplate jdbc;
 
 	/** 테스트마다 가짜 모델을 처음 상태로 돌리고, 이전 테스트가 남긴 응답 캐시를 지운다(캐시 때문에 응답이 섞이지 않게). */
@@ -58,6 +61,7 @@ abstract class ApiTestSupport {
 		jdbc.update("DELETE FROM llm_cache");
 		ocr.reset();
 		embeddings.reset();
+		gmail.reset();
 		jdbc.update("DELETE FROM ocr_cache");
 	}
 
