@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -18,6 +17,9 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import com.project.assistant.approval.ApprovalService;
 
 import com.project.assistant.common.ApiException;
 import com.project.assistant.input.InputAdapter;
@@ -44,9 +46,6 @@ public class DocumentService {
 	/** 계약: 파일 최대 10MB */
 	public static final int MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
-	/** 계약의 Category */
-	static final Set<String> CATEGORIES = Set.of("견적/주문", "결제/정산", "일정/약속", "문의/요청", "서류/증빙", "공지/광고", "기타");
-
 	private static final Logger log = LoggerFactory.getLogger(DocumentService.class);
 
 	private final DocumentRepository repository;
@@ -65,6 +64,10 @@ public class DocumentService {
 
 	private final ReceiptStore receipts;
 
+	private final ApprovalService approvals;
+
+	private final TransactionTemplate transaction;
+
 	/** 읽기는 한 줄로 차례대로 처리한다. 단계 2부터 이 자리에 이해 파이프라인이 들어온다. */
 	private final ExecutorService worker = Executors.newSingleThreadExecutor(runnable -> {
 		Thread thread = new Thread(runnable, "document-processor");
@@ -74,7 +77,9 @@ public class DocumentService {
 
 	public DocumentService(DocumentRepository repository, OriginalFileStore store, UploadAdapter uploadAdapter,
 			UnderstandingService understanding, ExtractionStore extractions, JsonMapper json,
-			OcrService ocr, ReceiptStore receipts) {
+			OcrService ocr, ReceiptStore receipts, ApprovalService approvals, TransactionTemplate transaction) {
+		this.approvals = approvals;
+		this.transaction = transaction;
 		this.ocr = ocr;
 		this.receipts = receipts;
 		this.repository = repository;
@@ -144,6 +149,7 @@ public class DocumentService {
 				document.storeRead(parsed.title(), parsed.sender(), parsed.receivedAt(), rawText, OffsetDateTime.now());
 				document = repository.save(document);
 				understand(document);
+				return;
 			}
 			catch (InputReadException ex) {
 				log.info("문서 {} 읽기 실패: {}", id, ex.getMessage());
@@ -159,6 +165,7 @@ public class DocumentService {
 			}
 			catch (UnderstandingException ex) {
 				log.info("문서 {} 분석 실패: {}", id, ex.getMessage());
+				approvals.clear(id);
 				extractions.clear(id);
 				receipts.clear(id);
 				document.markFailed(ex.getMessage(), OffsetDateTime.now());
@@ -174,13 +181,20 @@ public class DocumentService {
 	/** 분류·요약·추출. 글자를 읽지 못한 문서(OCR 전의 이미지, 텍스트 층 없는 PDF)는 모델을 부르지 않고 읽기만 끝낸다. */
 	private void understand(Document document) throws UnderstandingException {
 		if (document.getRawText() == null || document.getRawText().isBlank()) {
+			approvals.clear(document.getId());
 			extractions.clear(document.getId());
 			receipts.clear(document.getId());
 			document.markReady(OffsetDateTime.now());
+			repository.save(document);
 			return;
 		}
 		Understanding result = understanding.understand(document, document.getRawText());
 		OffsetDateTime now = OffsetDateTime.now();
+		// 추출 결과, 문서 상태, 승인 항목은 함께 저장되거나 함께 취소된다.
+		transaction.executeWithoutResult(status -> store(document, result, now));
+	}
+
+	private void store(Document document, Understanding result, OffsetDateTime now) {
 		extractions.replace(document.getId(), result, now);
 		document.storeUnderstanding(result.category(), result.confidence(), result.summary(),
 				warningsJson(result.warnings()), understanding.location(), now);
@@ -188,6 +202,7 @@ public class DocumentService {
 		document.storeReply(replyable && result.needsReply(), replyable ? result.replyDraft() : null, now);
 		receipts.save(document.getId(), document.getFileType() == FileType.IMAGE ? result.receipt() : null);
 		document.markReady(now);
+		approvals.createFor(repository.saveAndFlush(document));
 	}
 
 	private String warningsJson(List<Warning> warnings) {
@@ -217,6 +232,7 @@ public class DocumentService {
 		if (document.getStatus() != DocumentStatus.FAILED) {
 			throw new ApiException(HttpStatus.CONFLICT, "CONFLICT", "실패한 문서만 다시 처리할 수 있습니다.");
 		}
+		approvals.clear(id);
 		extractions.clear(id);
 		receipts.clear(id);
 		document.resetForReprocess(OffsetDateTime.now());
@@ -253,7 +269,7 @@ public class DocumentService {
 			filters.add((root, query, cb) -> cb.equal(root.get("status"), parsed));
 		}
 		if (category != null) {
-			if (!CATEGORIES.contains(category)) {
+			if (!Document.CATEGORIES.contains(category)) {
 				throw badRequest("category가 올바르지 않습니다.");
 			}
 			filters.add((root, query, cb) -> cb.equal(root.get("category"), category));
