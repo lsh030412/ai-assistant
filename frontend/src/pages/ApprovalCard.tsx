@@ -1,0 +1,219 @@
+import { useState } from 'react';
+import { Link } from 'react-router';
+import {
+  approveItem,
+  CATEGORIES,
+  editApproval,
+  rejectItem,
+  type ApprovalEdit,
+  type ApprovalItem,
+  type Category,
+} from '../api/client';
+import { APPROVAL_STATUS_LABEL, APPROVAL_TYPE_LABEL } from './approvalLabels';
+import DiffView from './DiffView';
+import ReceiptCard from './ReceiptCard';
+import ReplyDraft from './ReplyDraft';
+
+type Props = { item: ApprovalItem; onDone: () => void };
+
+/** 서버가 돌려주는 +09:00 시각에서 입력 칸에 넣을 부분만 */
+const inputValue = (iso: string | null | undefined, allDay: boolean) => (iso ? iso.slice(0, allDay ? 10 : 16) : '');
+const toIso = (value: string, allDay: boolean) => `${value}${allDay ? 'T00:00:00' : ':00'}+09:00`;
+
+/** 승인 항목 하나. 대기 중이면 고치고 승인·거절할 수 있고, 처리한 것은 결과만 보인다. */
+export default function ApprovalCard({ item, onDone }: Props) {
+  const pending = item.status === 'PENDING';
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const [body, setBody] = useState(item.bodyOriginal ?? '');
+  const [taskTitle, setTaskTitle] = useState(item.task?.title ?? '');
+  const [due, setDue] = useState(item.task?.due ?? '');
+  const allDay = item.event?.allDay ?? false;
+  const [eventTitle, setEventTitle] = useState(item.event?.title ?? '');
+  const [start, setStart] = useState(inputValue(item.event?.start, allDay));
+  const [end, setEnd] = useState(inputValue(item.event?.end, allDay));
+  const [category, setCategory] = useState<Category | ''>(item.suggestedCategory ?? item.category ?? '');
+
+  /** 고친 것이 있으면 수정 후 승인에 보낼 값, 없으면 null */
+  const edited = (): ApprovalEdit | null => {
+    switch (item.type) {
+      case 'draft':
+        return body !== (item.bodyOriginal ?? '') ? { bodyFinal: body } : null;
+      case 'task':
+        return item.task && (taskTitle !== item.task.title || due !== (item.task.due ?? ''))
+          ? {
+              task: {
+                title: taskTitle,
+                due: due || undefined,
+                done: item.task.done,
+                note: item.task.note ?? undefined,
+              },
+            }
+          : null;
+      case 'event':
+        return item.event &&
+          (eventTitle !== item.event.title ||
+            start !== inputValue(item.event.start, allDay) ||
+            end !== inputValue(item.event.end, allDay))
+          ? {
+              event: {
+                title: eventTitle,
+                start: toIso(start, allDay),
+                end: end ? toIso(end, allDay) : undefined,
+                allDay,
+                location: item.event.location ?? undefined,
+                note: item.event.note ?? undefined,
+              },
+            }
+          : null;
+      case 'category':
+        return category && category !== item.suggestedCategory ? { category } : null;
+      default:
+        return null;
+    }
+  };
+
+  const run = async (action: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+      onDone();
+    } catch (failure) {
+      setError(`처리하지 못했습니다: ${failure instanceof Error ? failure.message : String(failure)}`);
+    }
+    setBusy(false);
+  };
+
+  const changed = pending && edited() !== null;
+  const approve = () => {
+    const change = edited();
+    return run(() => (change ? editApproval(item.id, change) : approveItem(item.id)));
+  };
+
+  return (
+    <article className="approval" aria-label={`${APPROVAL_TYPE_LABEL[item.type]}: ${item.title}`}>
+      <h3>
+        <span className={`badge badge-${item.status.toLowerCase()}`}>{APPROVAL_STATUS_LABEL[item.status]}</span>{' '}
+        {item.type === 'event' && '[일정] '}
+        {item.title}
+      </h3>
+      {item.documentId != null && (
+        <p className="hint">
+          <Link to={`/documents/${item.documentId}`}>원문 문서 보기</Link>
+        </p>
+      )}
+      {item.evidence && <blockquote className="evidence">근거: “{item.evidence}”</blockquote>}
+
+      {item.type === 'draft' && (
+        <>
+          <p className="hint">승인해도 발송되지 않습니다.</p>
+          {pending ? (
+            <>
+              <textarea aria-label="답장 본문" rows={6} value={body} onChange={(e) => setBody(e.target.value)} />
+              {changed && <DiffView before={item.bodyOriginal ?? ''} after={body} />}
+            </>
+          ) : item.status === 'REJECTED' ? (
+            <pre className="raw-text">{item.bodyOriginal}</pre>
+          ) : (
+            <>
+              {item.status === 'EDITED' && <DiffView before={item.bodyOriginal ?? ''} after={item.bodyFinal ?? ''} />}
+              {/* 승인한 최종 본문. 복사만 할 수 있다. */}
+              <ReplyDraft body={item.bodyFinal ?? ''} />
+            </>
+          )}
+        </>
+      )}
+
+      {item.type === 'task' && (
+        <div className="approval-fields">
+          <label>
+            할 일
+            <input value={taskTitle} disabled={!pending} onChange={(e) => setTaskTitle(e.target.value)} />
+          </label>
+          <label>
+            기한
+            <input type="date" value={due} disabled={!pending} onChange={(e) => setDue(e.target.value)} />
+          </label>
+        </div>
+      )}
+
+      {item.type === 'event' && (
+        <div className="approval-fields">
+          <label>
+            일정
+            <input value={eventTitle} disabled={!pending} onChange={(e) => setEventTitle(e.target.value)} />
+          </label>
+          <label>
+            시작
+            <input
+              type={allDay ? 'date' : 'datetime-local'}
+              value={start}
+              disabled={!pending}
+              onChange={(e) => setStart(e.target.value)}
+            />
+          </label>
+          <label>
+            끝
+            <input
+              type={allDay ? 'date' : 'datetime-local'}
+              value={end}
+              disabled={!pending}
+              onChange={(e) => setEnd(e.target.value)}
+            />
+          </label>
+        </div>
+      )}
+
+      {item.type === 'category' && (
+        <div className="approval-fields">
+          {item.confidence != null && <p>AI 확신도 {Math.round(item.confidence * 100)}%</p>}
+          <label>
+            분류
+            <select
+              value={pending ? category : (item.category ?? '')}
+              disabled={!pending}
+              onChange={(e) => setCategory(e.target.value as Category)}
+            >
+              {CATEGORIES.map((name) => (
+                <option key={name}>{name}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+
+      {item.type === 'receipt' &&
+        item.receipt &&
+        item.documentId != null && (
+          <ReceiptCard
+            receiptId={item.receipt.id}
+            documentId={item.documentId}
+            onRegister={
+              pending
+                ? (update, receiptChanged) =>
+                    run(() =>
+                      receiptChanged ? editApproval(item.id, { receipt: update }) : approveItem(item.id),
+                    )
+                : undefined
+            }
+          />
+        )}
+
+      {pending && (
+        <p>
+          {item.type !== 'receipt' && (
+            <button type="button" disabled={busy} onClick={() => void approve()}>
+              {changed ? '수정 후 승인' : '승인'}
+            </button>
+          )}{' '}
+          <button type="button" disabled={busy} onClick={() => void run(() => rejectItem(item.id))}>
+            거절
+          </button>
+        </p>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </article>
+  );
+}

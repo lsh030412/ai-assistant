@@ -56,7 +56,7 @@ it('서버 상태를 확인하는 동안 로딩을 보여 준 뒤 UP을 보여 �
     'fetch',
     routeFetch({ '/api/health': () => Response.json({ status: 'UP' }), '/api/documents': emptyList }),
   );
-  renderAt('/approvals');
+  renderAt('/ask');
   expect(screen.getByRole('status').textContent).toBe('서버 상태 확인 중…');
   expect(await screen.findByText('서버 상태: UP')).toBeTruthy();
 });
@@ -74,7 +74,7 @@ it('서버에 연결하지 못하면 오류를 보여 주고 다시 확인할 �
       '/api/documents': emptyList,
     }),
   );
-  renderAt('/approvals');
+  renderAt('/ask');
 
   expect((await screen.findByRole('alert')).textContent).toContain('Failed to fetch');
   screen.getByRole('button', { name: '다시 확인' }).click();

@@ -45,6 +45,9 @@ app:
     max-attempts: 2
     retry-backoff-ms: 3000
     timeout-seconds: 60
+  approval:
+    # 분류 확신도가 이 값보다 낮으면 승인함에 분류 항목을 만든다
+    confidence-threshold: 0.7
   understanding:
     # 모델에 보내는 본문의 최대 글자 수. 넘으면 앞부분만 보내고 warnings에 적는다.
     max-input-chars: 12000

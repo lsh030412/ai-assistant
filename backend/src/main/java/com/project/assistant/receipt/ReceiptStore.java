@@ -81,6 +81,17 @@ public class ReceiptStore {
 						items));
 	}
 
+	/** 사람이 보낸 값으로 받아들일 수 있는지: 품목 이름은 있어야 하고 금액과 수량은 0 이상. */
+	public static boolean acceptable(Long total, List<ReceiptData.Item> items) {
+		return !negative(total) && items.stream()
+			.allMatch(i -> i != null && i.name() != null && !i.name().isBlank() && !negative(i.quantity())
+					&& !negative(i.price()));
+	}
+
+	private static boolean negative(Long value) {
+		return value != null && value < 0;
+	}
+
 	/** 계약의 Receipt.warnings 규칙 */
 	public static List<Warning> validate(ReceiptData data) {
 		List<Warning> warnings = new ArrayList<>();

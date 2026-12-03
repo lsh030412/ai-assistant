@@ -1,8 +1,10 @@
 import { NavLink, Route, Routes } from 'react-router';
+import Approvals from './pages/Approvals';
 import DocumentDetail from './pages/DocumentDetail';
 import HealthStatus from './pages/HealthStatus';
 import Inbox from './pages/Inbox';
 import Placeholder from './pages/Placeholder';
+import Settings from './pages/Settings';
 
 const pages = [
   { path: '/', title: 'Inbox' },
@@ -28,10 +30,12 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Inbox />} />
           {pages
-            .filter(({ path }) => path !== '/')
+            .filter(({ path }) => !['/', '/approvals', '/settings'].includes(path))
             .map(({ path, title }) => (
               <Route key={path} path={path} element={<Placeholder title={title} />} />
             ))}
+          <Route path="/approvals" element={<Approvals />} />
+          <Route path="/settings" element={<Settings />} />
           <Route path="/documents/:id" element={<DocumentDetail />} />
           <Route path="*" element={<h1>페이지를 찾을 수 없습니다</h1>} />
         </Routes>

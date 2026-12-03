@@ -7,6 +7,7 @@ import {
   reprocessDocument,
   type DocumentDetail as Detail,
 } from '../api/client';
+import { APPROVAL_STATUS_LABEL } from './approvalLabels';
 import ReceiptCard from './ReceiptCard';
 import ReplyDraft from './ReplyDraft';
 import './Inbox.css';
@@ -44,6 +45,16 @@ function formatDateTime(iso: string, allDay: boolean): string {
 function Evidence({ text }: { text?: string | null }) {
   if (!text) return null;
   return <blockquote className="evidence">근거: “{text}”</blockquote>;
+}
+
+/** AI가 만든 항목의 승인 상태. 처리는 승인함에서 한다. */
+function Approval({ status }: { status?: keyof typeof APPROVAL_STATUS_LABEL }) {
+  if (!status) return null;
+  return (
+    <Link to="/approvals" className="badge">
+      {APPROVAL_STATUS_LABEL[status]}
+    </Link>
+  );
 }
 
 /** 문서가 바뀌면 상태를 새로 시작하도록 id를 key로 건다. */
@@ -184,7 +195,7 @@ function DocumentDetail({ id }: { id: string }) {
                 {tasks.map((task) => (
                   <li key={task.id}>
                     {task.title}
-                    {task.due && <> (기한 {task.due})</>}
+                    {task.due && <> (기한 {task.due})</>} <Approval status={task.approvalStatus} />
                     <Evidence text={task.evidence} />
                   </li>
                 ))}
@@ -203,7 +214,7 @@ function DocumentDetail({ id }: { id: string }) {
                     {event.title} — {formatDateTime(event.start, event.allDay)}
                     {event.end && <> ~ {formatDateTime(event.end, event.allDay)}</>}
                     {event.allDay && ' (종일)'}
-                    {event.location && <> · {event.location}</>}
+                    {event.location && <> · {event.location}</>} <Approval status={event.approvalStatus} />
                     <Evidence text={event.evidence} />
                   </li>
                 ))}

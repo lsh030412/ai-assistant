@@ -15,7 +15,7 @@ import com.project.assistant.document.Warning;
 import com.project.assistant.receipt.ReceiptData;
 import com.project.assistant.receipt.ReceiptStore;
 
-/** 계약의 receipts 태그. 경비 등록(승인)은 단계 4. */
+/** 계약의 receipts 태그. 경비 등록(승인)은 승인함에서 한다. */
 @RestController
 public class ReceiptController {
 
@@ -52,9 +52,7 @@ public class ReceiptController {
 	public ReceiptDto update(@PathVariable long id, @RequestBody ReceiptUpdate body) {
 		find(id);
 		List<ReceiptData.Item> items = body.items() == null ? List.of() : body.items();
-		if (negative(body.total()) || items.stream()
-			.anyMatch(i -> i == null || i.name() == null || i.name().isBlank() || negative(i.quantity())
-					|| negative(i.price()))) {
+		if (!ReceiptStore.acceptable(body.total(), items)) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_RECEIPT", "품목 이름은 비울 수 없고 금액과 수량은 0 이상이어야 합니다.");
 		}
 		String vendor = body.vendor() == null || body.vendor().isBlank() ? null : body.vendor().strip();
@@ -64,16 +62,12 @@ public class ReceiptController {
 		return dto(find(id));
 	}
 
-	private static boolean negative(Long value) {
-		return value != null && value < 0;
-	}
-
 	private ReceiptStore.Row find(long id) {
 		return store.find(id)
 			.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "영수증을 찾을 수 없습니다."));
 	}
 
-	private static ReceiptDto dto(ReceiptStore.Row row) {
+	static ReceiptDto dto(ReceiptStore.Row row) {
 		ReceiptData d = row.data();
 		return new ReceiptDto(row.id(), row.status(), row.sourceDocumentId(), d.vendor(), d.date(), d.total(),
 				d.items(), ReceiptStore.validate(d));

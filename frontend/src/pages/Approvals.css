@@ -1,0 +1,41 @@
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.tabs [aria-selected='true'] {
+  font-weight: bold;
+  border-bottom: 3px solid #2563eb;
+}
+
+.approval {
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 4px 12px;
+  margin-bottom: 12px;
+}
+
+.approval textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.approval-fields label {
+  display: flex;
+  gap: 8px;
+  margin: 6px 0;
+}
+
+.diff {
+  white-space: pre-wrap;
+}
+
+.diff del {
+  background: #fee2e2;
+}
+
+.diff ins {
+  background: #dcfce7;
+}

@@ -16,6 +16,10 @@ import jakarta.persistence.Table;
 @Table(name = "documents")
 public class Document {
 
+	/** 계약의 Category */
+	public static final java.util.Set<String> CATEGORIES = java.util.Set.of("견적/주문", "결제/정산", "일정/약속", "문의/요청",
+			"서류/증빙", "공지/광고", "기타");
+
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
