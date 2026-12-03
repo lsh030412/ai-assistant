@@ -27,6 +27,7 @@ import com.project.assistant.input.InputAdapter.InputFile;
 import com.project.assistant.input.InputAdapter.ParsedInput;
 import com.project.assistant.input.InputReadException;
 import com.project.assistant.input.UploadAdapter;
+import com.project.assistant.memory.MemoryIndexer;
 import com.project.assistant.ocr.OcrException;
 import com.project.assistant.ocr.OcrService;
 import com.project.assistant.receipt.ReceiptStore;
@@ -68,6 +69,8 @@ public class DocumentService {
 
 	private final TransactionTemplate transaction;
 
+	private final MemoryIndexer memory;
+
 	/** 읽기는 한 줄로 차례대로 처리한다. 단계 2부터 이 자리에 이해 파이프라인이 들어온다. */
 	private final ExecutorService worker = Executors.newSingleThreadExecutor(runnable -> {
 		Thread thread = new Thread(runnable, "document-processor");
@@ -77,7 +80,9 @@ public class DocumentService {
 
 	public DocumentService(DocumentRepository repository, OriginalFileStore store, UploadAdapter uploadAdapter,
 			UnderstandingService understanding, ExtractionStore extractions, JsonMapper json,
-			OcrService ocr, ReceiptStore receipts, ApprovalService approvals, TransactionTemplate transaction) {
+			OcrService ocr, ReceiptStore receipts, ApprovalService approvals, TransactionTemplate transaction,
+			MemoryIndexer memory) {
+		this.memory = memory;
 		this.approvals = approvals;
 		this.transaction = transaction;
 		this.ocr = ocr;
@@ -149,6 +154,7 @@ public class DocumentService {
 				document.storeRead(parsed.title(), parsed.sender(), parsed.receivedAt(), rawText, OffsetDateTime.now());
 				document = repository.save(document);
 				understand(document);
+				memory.indexQuietly(id);
 				return;
 			}
 			catch (InputReadException ex) {
@@ -168,6 +174,7 @@ public class DocumentService {
 				approvals.clear(id);
 				extractions.clear(id);
 				receipts.clear(id);
+				memory.remove(id);
 				document.markFailed(ex.getMessage(), OffsetDateTime.now());
 			}
 			repository.save(document);
@@ -235,6 +242,7 @@ public class DocumentService {
 		approvals.clear(id);
 		extractions.clear(id);
 		receipts.clear(id);
+		memory.remove(id);
 		document.resetForReprocess(OffsetDateTime.now());
 		document = repository.save(document);
 		worker.execute(() -> process(id));

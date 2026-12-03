@@ -1,0 +1,147 @@
+package com.project.assistant;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import tools.jackson.databind.JsonNode;
+
+/** 단계 5: 업무 기억 질문. */
+class MemoryApiTests extends ApiTestSupport {
+
+	private static final String MAIL = "From: a@example.com\r\nSubject: price\r\n"
+			+ "Content-Type: text/plain; charset=UTF-8\r\n\r\n안녕하세요.\r\n크라프트 선물상자는  개당 850원으로 합의합니다.\r\n";
+
+	private static final String QUESTION = "크라프트 선물상자 단가는 개당 얼마로 합의했지?";
+
+	/** 다른 테스트가 남긴 문서가 검색에 섞이지 않게 비운다. */
+	@BeforeEach
+	void emptyDocuments() {
+		jdbc.update("DELETE FROM documents");
+	}
+
+	private JsonNode uploadMail() throws Exception {
+		JsonNode doc = uploadAndWait("price.eml", MAIL.getBytes(StandardCharsets.UTF_8));
+		assertThat(doc.path("status").asString()).isEqualTo("READY");
+		return doc;
+	}
+
+	private HttpResponse<String> ask(String body) throws Exception {
+		return send(request("/api/memory/ask").header("Content-Type", "application/json")
+			.POST(HttpRequest.BodyPublishers.ofString(body)));
+	}
+
+	private HttpResponse<String> askQuestion() throws Exception {
+		return ask("{\"question\":" + JSON.writeValueAsString(QUESTION) + "}");
+	}
+
+	/** 보낸 첫 조각을 근거로 대는 가짜 모델 */
+	private void answerWithQuote(String quote) {
+		llm.respondWith((system, user) -> {
+			long chunkId = JSON.readTree(user).path("sources").path(0).path("id").asLong();
+			return "{\"found\":true,\"answer\":\"개당 850원입니다.\",\"citations\":[{\"chunkId\":" + chunkId
+					+ ",\"quote\":" + JSON.writeValueAsString(quote) + "}]}";
+		});
+	}
+
+	private int chunkCount(JsonNode doc) {
+		return jdbc.queryForObject("SELECT count(*) FROM chunks WHERE document_id = ?", Integer.class,
+				doc.path("id").asLong());
+	}
+
+	/** 색인은 READY가 보인 뒤에 끝나므로 잠깐 기다린다. */
+	private void waitForChunks(JsonNode doc) throws InterruptedException {
+		long deadline = System.currentTimeMillis() + 5_000;
+		while (chunkCount(doc) == 0 && System.currentTimeMillis() < deadline) {
+			Thread.sleep(20);
+		}
+		assertThat(chunkCount(doc)).isPositive();
+	}
+
+	@Test
+	void answersWithVerbatimCitation() throws Exception {
+		JsonNode doc = uploadMail();
+		waitForChunks(doc);
+		answerWithQuote("크라프트 선물상자는 개당 850원으로 합의합니다.");
+
+		JsonNode body = JSON.readTree(askQuestion().body());
+
+		assertThat(body.path("found").asBoolean()).isTrue();
+		assertThat(body.path("answer").asString()).contains("850원");
+		assertThat(body.path("processedBy").asString()).isEqualTo("cloud");
+		JsonNode citation = body.path("citations").get(0);
+		assertThat(citation.path("documentId").asLong()).isEqualTo(doc.path("id").asLong());
+		assertThat(citation.path("title").asString()).isEqualTo("price");
+		assertThat(citation.path("fileType").asString()).isEqualTo("eml");
+		// 원문의 공백까지 그대로다
+		assertThat(doc.path("rawText").asString()).contains(citation.path("snippet").asString());
+		assertThat(citation.path("snippet").asString()).contains("선물상자는  개당");
+	}
+
+	@Test
+	void notFoundWhenTheQuoteIsNotInTheSource() throws Exception {
+		uploadMail();
+		answerWithQuote("선물상자 대형은 개당 1,200원입니다.");
+
+		HttpResponse<String> response = askQuestion();
+
+		assertThat(response.statusCode()).isEqualTo(200);
+		JsonNode body = JSON.readTree(response.body());
+		assertThat(body.path("found").asBoolean()).isFalse();
+		assertThat(body.has("answer")).isFalse();
+		assertThat(body.path("citations").isArray()).isTrue();
+		assertThat(body.path("citations").size()).isZero();
+	}
+
+	@Test
+	void notFoundWhenTheModelSaysSoOrCitesAnUnsentChunk() throws Exception {
+		uploadMail();
+		llm.respondWith("{\"found\":false,\"answer\":null,\"citations\":[]}");
+		assertThat(JSON.readTree(askQuestion().body()).path("found").asBoolean()).isFalse();
+		llm.respondWith("{\"found\":true,\"answer\":\"850원\",\"citations\":[{\"chunkId\":-5,\"quote\":\"개당 850원으로 합의합니다.\"}]}");
+		assertThat(JSON.readTree(askQuestion().body()).path("found").asBoolean()).isFalse();
+	}
+
+	@Test
+	void indexesMissingDocumentsWhenAsked() throws Exception {
+		embeddings.goDown();
+		JsonNode doc = uploadMail();
+		HttpResponse<String> unavailable = askQuestion();
+		assertThat(unavailable.statusCode()).isEqualTo(503);
+		assertThat(JSON.readTree(unavailable.body()).path("code").asString()).isEqualTo("EMBEDDING_UNAVAILABLE");
+		assertThat(chunkCount(doc)).isZero();
+
+		embeddings.reset();
+		answerWithQuote("개당 850원으로 합의합니다.");
+		assertThat(JSON.readTree(askQuestion().body()).path("found").asBoolean()).isTrue();
+		assertThat(chunkCount(doc)).isPositive();
+	}
+
+	@Test
+	void noDocumentsMeansNoModelCall() throws Exception {
+		JsonNode body = JSON.readTree(askQuestion().body());
+
+		assertThat(body.path("found").asBoolean()).isFalse();
+		assertThat(llm.calls()).isEmpty();
+	}
+
+	@Test
+	void errors() throws Exception {
+		for (String bad : new String[] { "{}", "{\"question\":\"   \"}", "{\"question\":\"" + "가".repeat(501) + "\"}" }) {
+			HttpResponse<String> response = ask(bad);
+			assertThat(response.statusCode()).isEqualTo(400);
+			assertThat(JSON.readTree(response.body()).path("code").asString()).isEqualTo("INVALID");
+		}
+		uploadMail();
+		llm.respondWith("그냥 글");
+		HttpResponse<String> response = askQuestion();
+		assertThat(response.statusCode()).isEqualTo(503);
+		assertThat(JSON.readTree(response.body()).path("code").asString()).isEqualTo("LLM_UNAVAILABLE");
+	}
+
+}

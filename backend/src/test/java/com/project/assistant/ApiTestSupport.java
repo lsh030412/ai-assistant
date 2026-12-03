@@ -46,6 +46,9 @@ abstract class ApiTestSupport {
 	FakeOcrGateway ocr;
 
 	@Autowired
+	FakeEmbeddingGateway embeddings;
+
+	@Autowired
 	JdbcTemplate jdbc;
 
 	/** 테스트마다 가짜 모델을 처음 상태로 돌리고, 이전 테스트가 남긴 응답 캐시를 지운다(캐시 때문에 응답이 섞이지 않게). */
@@ -54,6 +57,7 @@ abstract class ApiTestSupport {
 		llm.reset();
 		jdbc.update("DELETE FROM llm_cache");
 		ocr.reset();
+		embeddings.reset();
 		jdbc.update("DELETE FROM ocr_cache");
 	}
 

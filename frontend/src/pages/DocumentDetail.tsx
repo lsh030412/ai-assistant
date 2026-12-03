@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import {
   ApiError,
   getDocument,
@@ -8,6 +8,7 @@ import {
   type DocumentDetail as Detail,
 } from '../api/client';
 import { APPROVAL_STATUS_LABEL } from './approvalLabels';
+import RawText from './RawText';
 import ReceiptCard from './ReceiptCard';
 import ReplyDraft from './ReplyDraft';
 import './Inbox.css';
@@ -68,6 +69,7 @@ function DocumentDetail({ id }: { id: string }) {
   const [reload, setReload] = useState(0);
   const [reprocessError, setReprocessError] = useState<string | null>(null);
   const hasData = useRef(false);
+  const [searchParams] = useSearchParams();
 
   // 불러오고, 접수·처리 중이면 끝날 때까지 다시 불러온다.
   useEffect(() => {
@@ -255,7 +257,7 @@ function DocumentDetail({ id }: { id: string }) {
       {doc.rawText && (
         <section aria-label="원문">
           <h2>원문</h2>
-          <pre className="raw-text">{doc.rawText}</pre>
+          <RawText text={doc.rawText} quote={searchParams.get('quote')} />
         </section>
       )}
     </article>

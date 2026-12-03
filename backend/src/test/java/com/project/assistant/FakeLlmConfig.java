@@ -20,4 +20,10 @@ public class FakeLlmConfig {
 		return new FakeOcrGateway();
 	}
 
+	@Bean
+	@Primary
+	FakeEmbeddingGateway fakeEmbeddingGateway() {
+		return new FakeEmbeddingGateway();
+	}
+
 }

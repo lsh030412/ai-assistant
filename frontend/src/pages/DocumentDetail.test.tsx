@@ -40,9 +40,9 @@ const ready = {
   warnings: [{ field: 'tasks', reason: "할 일 '지어낸 일': 원문에서 근거를 찾지 못해 버렸습니다." }],
 };
 
-function renderDetail(id = '7') {
+function renderDetail(id = '7', search = '') {
   render(
-    <MemoryRouter initialEntries={[`/documents/${id}`]}>
+    <MemoryRouter initialEntries={[`/documents/${id}${search}`]}>
       <Routes>
         <Route path="/documents/:id" element={<DocumentDetail />} />
         <Route path="/" element={<h1>Inbox</h1>} />
@@ -202,4 +202,13 @@ it('서버에 연결하지 못하면 오류를 보여 주고 다시 불러올 �
   expect((await screen.findByRole('alert')).textContent).toContain('Failed to fetch');
   fireEvent.click(screen.getByRole('button', { name: '다시 불러오기' }));
   expect(await screen.findByRole('heading', { level: 1, name: '납기 변경 문의' })).toBeTruthy();
+});
+
+it('출처에서 넘어오면 원문에서 근거 문장을 표시한다', async () => {
+  vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(Response.json(ready))));
+  renderDetail('7', `?quote=${encodeURIComponent('12/2(수)까지 가능 여부를')}`);
+
+  const raw = await screen.findByRole('region', { name: '원문' });
+  expect(raw.querySelector('mark')?.textContent).toBe('12/2(수)까지 가능 여부를');
+  expect(raw.querySelector('pre')?.textContent).toBe(ready.rawText);
 });
