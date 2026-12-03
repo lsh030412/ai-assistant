@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -32,6 +33,10 @@ public class GoogleGmailGateway implements GmailGateway {
 
 	private static final String API = "https://gmail.googleapis.com/gmail/v1/users/me";
 
+	private final String tokenUrl;
+
+	private final String apiUrl;
+
 	private static final String SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
 
 	private final JsonMapper json;
@@ -44,9 +49,18 @@ public class GoogleGmailGateway implements GmailGateway {
 
 	private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
 
+	@Autowired
 	public GoogleGmailGateway(JsonMapper json, @Value("${app.gmail.client-id}") String clientId,
 			@Value("${app.gmail.client-secret}") String clientSecret,
 			@Value("${app.gmail.redirect-uri}") String redirectUri) {
+		this(json, clientId, clientSecret, redirectUri, TOKEN, API);
+	}
+
+	/** 테스트가 로컬 가짜 서버를 가리킬 때만 주소를 바꾼다. */
+	GoogleGmailGateway(JsonMapper json, String clientId, String clientSecret, String redirectUri, String tokenUrl,
+			String apiUrl) {
+		this.tokenUrl = tokenUrl;
+		this.apiUrl = apiUrl;
 		this.json = json;
 		this.clientId = clientId.strip();
 		this.clientSecret = clientSecret.strip();
@@ -99,12 +113,12 @@ public class GoogleGmailGateway implements GmailGateway {
 
 	@Override
 	public String emailAddress(String accessToken) throws GmailException {
-		return get(accessToken, API + "/profile").path("emailAddress").asString("");
+		return get(accessToken, apiUrl + "/profile").path("emailAddress").asString("");
 	}
 
 	@Override
 	public List<String> messageIds(String accessToken, String query, int max) throws GmailException {
-		JsonNode body = get(accessToken, API + "/messages?" + form(Map.of("q", query, "maxResults", String.valueOf(max))));
+		JsonNode body = get(accessToken, apiUrl + "/messages?" + form(Map.of("q", query, "maxResults", String.valueOf(max))));
 		List<String> ids = new ArrayList<>();
 		body.path("messages").forEach(message -> ids.add(message.path("id").asString("")));
 		return ids;
@@ -113,7 +127,7 @@ public class GoogleGmailGateway implements GmailGateway {
 	@Override
 	public byte[] rawMessage(String accessToken, String id) throws GmailException {
 		JsonNode body = get(accessToken,
-				API + "/messages/" + URLEncoder.encode(id, StandardCharsets.UTF_8) + "?format=raw");
+				apiUrl + "/messages/" + URLEncoder.encode(id, StandardCharsets.UTF_8) + "?format=raw");
 		try {
 			return Base64.getUrlDecoder().decode(body.path("raw").asString(""));
 		}
@@ -126,7 +140,7 @@ public class GoogleGmailGateway implements GmailGateway {
 		Map<String, String> all = new LinkedHashMap<>(params);
 		all.put("client_id", clientId);
 		all.put("client_secret", clientSecret);
-		HttpRequest request = HttpRequest.newBuilder(URI.create(TOKEN))
+		HttpRequest request = HttpRequest.newBuilder(URI.create(tokenUrl))
 			.timeout(Duration.ofSeconds(30))
 			.header("Content-Type", "application/x-www-form-urlencoded")
 			.POST(HttpRequest.BodyPublishers.ofString(form(all)))
