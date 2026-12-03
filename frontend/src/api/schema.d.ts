@@ -358,7 +358,16 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 업무 기억에 질문 (근거 없으면 found=false) */
+        /**
+         * 업무 기억에 질문 (근거 없으면 found=false)
+         * @description 처리가 끝난(READY) 문서 중 읽어 낸 원문(rawText)이 있는 것에서 답을 찾는다. 질문과 관련 있는 원문 조각을 골라 언어 모델에 보내므로,
+         *     클라우드 모델을 쓰면 그 조각과 질문이 외부로 전송된다. 임베딩(검색용 숫자 변환)은 로컬에서만 한다.
+         *
+         *     - 모델이 고른 근거 문장이 보낸 조각의 원문에 실제로 있을 때만 `found: true`다. 근거를 대지 못하면 `found: false`이고 답을 지어내지 않는다.
+         *     - `found: false`면 `answer`는 없고 `citations`는 빈 배열이다. 화면은 "찾지 못했습니다"를 보인다. 이것은 오류가 아니라 200이다.
+         *     - 색인은 문서가 READY가 된 뒤 자동으로 만든다. 빠진 문서(기존 문서, 색인에 실패한 문서)는 질문을 받을 때 먼저 색인하므로 첫 질문은 오래 걸릴 수 있다.
+         *     - 질문과 답은 저장하지 않으며 승인함 항목을 만들지 않는다. 앞선 질문을 이어받지 않는다.
+         */
         post: operations["postMemoryAsk"];
         delete?: never;
         options?: never;
@@ -1032,14 +1041,25 @@ export interface components {
         Citation: {
             /** Format: int64 */
             documentId: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description 근거가 나온 원문 조각. 문서를 다시 처리하면 바뀐다
+             */
             chunkId?: number;
+            /** @description 그 문서 rawText에 글자 그대로 있는 근거 문장. 원문 화면에서 위치를 표시하는 데 쓴다 */
             snippet: string;
+            /** @description 문서 제목(DocumentSummary.title) */
+            title?: string;
+            fileType?: components["schemas"]["DocumentFileType"];
+            /** Format: date-time */
+            receivedAt?: string | null;
         };
         AskResponse: {
             found: boolean;
+            /** @description found가 true일 때만 있다 */
             answer?: string | null;
-            citations?: components["schemas"]["Citation"][];
+            /** @description found가 true면 1개 이상, false면 빈 배열 */
+            citations: components["schemas"]["Citation"][];
             processedBy?: components["schemas"]["ProcessedModel"];
         };
         PlanStep: {
@@ -1616,6 +1636,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description 앞뒤 공백을 뺀 뒤 1~500자 */
                     question: string;
                 };
             };
@@ -1628,6 +1649,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AskResponse"];
+                };
+            };
+            /** @description `INVALID`. 질문이 비었거나 500자를 넘음 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `EMBEDDING_UNAVAILABLE`(로컬 임베딩 모델에 연결할 수 없음) 또는 `LLM_UNAVAILABLE`(언어 모델 호출 실패, 한도 초과 포함) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
