@@ -11,7 +11,7 @@ m09,mail/m09.eml,일정/약속,true,,푸른인쇄,,false,
 m10,mail/m10.eml,서류/증빙,false,,푸른인쇄,,false,
 m11,mail/m11.eml,견적/주문,false,,다온포장,,false,거래처의 단가 안내. USER 검수(2026-12-02): 거래 조건이므로 견적/주문
 m12,mail/m12.eml,결제/정산,false,,다온포장,account,false,
-m13,mail/m13.eml,견적/주문,false,,다온포장,,false,오전으로만 적혀 시각 없는 종일 일정으로 라벨
+m13,mail/m13.eml,일정/약속,false,,다온포장,,false,도착일 통지가 핵심. 2026-12-03 에이전트 재검토로 견적/주문에서 바꿈(USER 반영 지시). 오전으로만 적혀 시각 없는 종일 일정으로 라벨
 m14,mail/m14.eml,견적/주문,true,,모아유통,,false,보낸 답장이 샘플에 없어 미답장 사례
 m15,mail/m15.eml,결제/정산,true,,모아유통,,false,
 m16,mail/m16.eml,문의/요청,true,,모아유통,phone,false,
