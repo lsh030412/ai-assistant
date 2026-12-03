@@ -11,4 +11,5 @@ export const APPROVAL_TYPE_LABEL = {
   task: '할 일',
   event: '일정',
   category: '분류',
+  calendar: '구글 캘린더',
 } as const;
