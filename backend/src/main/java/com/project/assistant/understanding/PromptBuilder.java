@@ -4,6 +4,7 @@ import java.time.OffsetDateTime;
 import java.time.format.TextStyle;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 import com.project.assistant.common.Zones;
 import com.project.assistant.document.FileType;
@@ -142,11 +143,20 @@ final class PromptBuilder {
 		if (sender != null && !sender.isBlank()) {
 			sb.append("[보낸 사람] ").append(sender).append('\n');
 		}
-		sb.append(OPEN).append('\n').append(text.replace(OPEN, "").replace(CLOSE, "")).append('\n').append(CLOSE).append('\n');
+		String body = type == FileType.IMAGE ? expandShortDates(text) : text;
+		sb.append(OPEN).append('\n').append(body.replace(OPEN, "").replace(CLOSE, "")).append('\n').append(CLOSE).append('\n');
 		if (retryHint != null) {
 			sb.append("\n[이전 출력의 문제] ").append(retryHint).append("\n규칙을 다시 읽고 JSON만 출력하라.\n");
 		}
 		return sb.toString();
+	}
+
+	/** 영수증의 "25/09/21 15:47"처럼 시각이 붙은 두 자리 연도를 2025-09-21로 풀어 준다. 모델이 일/월/년으로 뒤집어 읽는다. */
+	private static final Pattern SHORT_DATE = Pattern
+		.compile("(?<![0-9/.-])([0-9]{2})/(0[1-9]|1[0-2])/(0[1-9]|[12][0-9]|3[01])(?=[ \t]+[0-9]{1,2}:[0-9]{2})");
+
+	static String expandShortDates(String text) {
+		return SHORT_DATE.matcher(text).replaceAll("20$1-$2-$3");
 	}
 
 	private static String label(FileType type) {
