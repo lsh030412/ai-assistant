@@ -9,7 +9,7 @@ import java.util.Optional;
  * 공백을 무시하고 그대로 들어 있으면 그 문장을 쓰고, 조금 고쳐 적었으면 원문에서 가장 비슷한 문장을 찾아
  * 유사도가 기준 이상일 때만 그 원문 문장으로 바꿔 돌려준다. 그 밖에는 비어 있다(저장하지 않는다).
  */
-final class EvidenceMatcher {
+public final class EvidenceMatcher {
 
 	private static final int MAX_EVIDENCE_CHARS = 500;
 
@@ -21,14 +21,14 @@ final class EvidenceMatcher {
 
 	private final List<String> segments;
 
-	EvidenceMatcher(String source, double minSimilarity) {
+	public EvidenceMatcher(String source, double minSimilarity) {
 		this.source = source;
 		this.normalizedSource = strip(source);
 		this.minSimilarity = minSimilarity;
 		this.segments = segments(source);
 	}
 
-	Optional<String> resolve(String evidence) {
+	public Optional<String> resolve(String evidence) {
 		if (evidence == null || evidence.isBlank() || evidence.length() > MAX_EVIDENCE_CHARS) {
 			return Optional.empty();
 		}

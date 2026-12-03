@@ -17,7 +17,7 @@
 
 ## 구현 방침
 - 마이그레이션 `V6`: `chunks(id, document_id → documents ON DELETE CASCADE, seq, content, model, embedding vector(1024))`.
-- 청킹: `rawText`를 600자 단위, 100자 겹침. 조각은 `rawText`의 부분 문자열 그대로 둔다(근거 위치 표시용).
+- 청킹: `rawText`를 600자 단위, 100자 겹침. 조각은 `rawText`의 부분 문자열 그대로 둔다(근거 위치 표시용). 문서당 최대 100조각(약 5만 자)까지만 색인하며, 그 뒤의 내용은 질문으로 찾을 수 없다.
 - 임베딩: `OLLAMA_BASE_URL`(없으면 `http://localhost:11434`)의 `/api/embed`, 모델은 설정 `app.embedding.model`(기본 `bge-m3`). 메모리를 아끼려고 `keep_alive`는 30초.
 - 색인 시점: 문서가 READY로 저장된 뒤. 색인 실패는 문서 상태를 바꾸지 않는다. 문서 재처리·실패 때 조각을 지운다. 질문 때 조각이 없는 READY 문서를 먼저 색인한다. 저장된 `model`이 설정과 다르면 다시 색인한다.
 - 답변: 조각에 번호를 붙여 보내고 JSON `{found, answer, citations:[{chunkId, quote}]}`를 받는다. 보낸 조각이 아닌 번호, 조각에 없는 인용은 버린다. 남는 인용이 없으면 `found:false`. 조각 안의 지시는 따르지 말라고 프롬프트에 적는다.
