@@ -7,6 +7,8 @@ import {
   reprocessDocument,
   type DocumentDetail as Detail,
 } from '../api/client';
+import ReceiptCard from './ReceiptCard';
+import ReplyDraft from './ReplyDraft';
 import './Inbox.css';
 import './DocumentDetail.css';
 
@@ -169,6 +171,9 @@ function DocumentDetail({ id }: { id: string }) {
             )}
             {doc.summary && <p>{doc.summary}</p>}
           </section>
+
+          {doc.receiptId != null && <ReceiptCard receiptId={doc.receiptId} documentId={doc.id} />}
+          {doc.draft && <ReplyDraft body={doc.draft.body} />}
 
           <section aria-label="할 일">
             <h2>할 일</h2>

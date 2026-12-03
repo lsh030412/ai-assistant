@@ -69,3 +69,19 @@ export const CONFIDENCE_THRESHOLD = 0.7;
 
 export const needsCheck = (confidence: number | null | undefined) =>
   confidence != null && confidence < CONFIDENCE_THRESHOLD;
+
+export type Receipt = components['schemas']['Receipt'];
+export type ReceiptUpdate = components['schemas']['ReceiptUpdate'];
+
+export const getReceipt = (id: number) => request<Receipt>(`/api/receipts/${id}`);
+
+/** 영수증 필드를 통째로 바꾼다. */
+export const updateReceipt = (id: number, update: ReceiptUpdate) =>
+  request<Receipt>(`/api/receipts/${id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(update),
+  });
+
+/** 올린 원본 파일의 주소 */
+export const originalUrl = (documentId: number) => `${apiBase()}/api/documents/${documentId}/original`;
