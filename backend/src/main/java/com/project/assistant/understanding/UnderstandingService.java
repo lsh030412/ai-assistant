@@ -55,7 +55,7 @@ public class UnderstandingService {
 	public UnderstandingService(LlmClient client, LlmCache cache, ExtractionStore store, JsonMapper json,
 			@Value("${app.understanding.max-input-chars}") int maxInputChars,
 			@Value("${app.understanding.evidence-similarity}") double evidenceSimilarity,
-			@Value("${app.understanding.cross-check:true}") boolean crossCheck) {
+			@Value("${app.understanding.cross-check:false}") boolean crossCheck) {
 		this.crossCheck = crossCheck;
 		this.json = json;
 		this.client = client;
