@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: AI 업무 비서 API (프로젝트명 미정)
-  version: 0.3.0
+  version: 0.4.0
   description: |
     프론트와 백엔드의 단일 접점. 변경은 사용자 승인 후에만 한다.
 
@@ -11,6 +11,7 @@ info:
     - 0.1.2 (2026-12-01): 로컬 백엔드 기본 포트를 8080에서 18080으로 변경 (경로·요청·응답 형태 변화 없음).
     - 0.2.0 (2026-12-02): 단계 1(입력·저장) 확정. 문서 필드 추가(fileType, originalFilename, receivedAt, sender), 상태 전이와 업로드 규칙 명시, 업로드·문서 경로의 오류 응답 추가, 모든 작업에 operationId 추가. 기존 필드는 그대로이고 추가 필드는 모두 선택.
     - 0.3.0 (2026-12-02): 단계 2(이해 파이프라인) 확정. 일정 시각의 시간대·종일 표기 규칙 명시(Event), 문서 상세에 warnings 추가, Entity에 value 추가, confidence 범위(0~1) 명시, 처리에 실패한 문서를 다시 처리하는 POST /api/documents/{id}/reprocess 추가. 기존 필드는 그대로이고 추가 항목은 모두 선택.
+    - 0.4.0 (2026-12-03): 단계 3(영수증 글자 읽기·답장 초안) 확정. 문서 상세에 needsReply와 draft 추가, 이미지의 rawText와 receiptId 규칙 명시, 영수증 수정 규칙과 오류 응답 명시. 추가 항목은 모두 선택.
 
     공통 규칙
     - JSON, UTF-8, 날짜시간은 ISO-8601 문자열 (날짜만이면 YYYY-MM-DD)
@@ -236,6 +237,9 @@ paths:
       operationId: putReceiptsById
       tags: [receipts]
       summary: 영수증 필드 수정
+      description: |
+        보낸 값으로 vendor, date, total, items를 통째로 바꾸고(빠진 값은 비운다) warnings를 다시 계산한다.
+        PENDING 상태에서만 고칠 수 있다. 경비 등록(승인)은 단계 4의 승인함에서 한다.
       parameters: [{ $ref: '#/components/parameters/Id' }]
       requestBody:
         required: true
@@ -248,6 +252,9 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Receipt' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
 
   # ---------------- 승인 ----------------
   /api/approvals:
@@ -916,10 +923,17 @@ components:
               nullable: true
               description: |
                 읽어 낸 원문 텍스트. 메일은 머리말(보낸 사람·받는 사람·제목·날짜)과 본문, 카톡·CSV는 파일 전체, PDF는 텍스트 층이 있을 때만.
-                이미지는 OCR(단계 3) 전까지 null.
+                이미지는 글자 읽기(OCR) 결과이고, 읽힌 글자가 없으면 null.
             hasOriginal: { type: boolean }
             processedBy: { $ref: '#/components/schemas/ProcessedModel' }
             failureReason: { type: string, nullable: true }
+            needsReply: { type: boolean, nullable: true, description: 보낸 사람이 답을 요청했는지. 분석하지 않은 문서는 null }
+            draft:
+              type: object
+              nullable: true
+              allOf:
+                - $ref: '#/components/schemas/ReplyDraft'
+              description: 답장이 필요한 메일·카톡에만 있다. 발송 기능은 없다
             tasks:
               type: array
               description: 이 문서에서 AI가 뽑은 할 일(origin=ai). 근거(evidence)가 원문에 없는 항목은 저장하지 않는다
@@ -1020,6 +1034,13 @@ components:
               type: array
               description: 시간이 겹치는 다른 일정 id
               items: { type: integer, format: int64 }
+    ReplyDraft:
+      type: object
+      required: [body, createdAt]
+      description: AI가 만든 답장 초안. 읽기 전용이며 어디로도 발송되지 않는다. 승인·수정은 단계 4의 승인함에서 한다
+      properties:
+        body: { type: string }
+        createdAt: { type: string, format: date-time }
     # ---- 영수증
     ReceiptUpdate:
       type: object
@@ -1047,7 +1068,10 @@ components:
             sourceDocumentId: { type: integer, format: int64 }
             warnings:
               type: array
-              description: 검증 실패 항목 (필드명과 사유)
+              description: |
+                검증 실패 항목 (필드명과 사유). field는 vendor, date, total, items 중 하나.
+                읽지 못한 값, 날짜 형식 오류, 미래 날짜, 품목 합(수량×단가)과 total의 차이가 1원을 넘는 경우를 담는다.
+                값이 틀려 보여도 읽은 그대로 저장하고 경고만 남긴다
               items:
                 type: object
                 properties:

@@ -199,7 +199,11 @@ export interface paths {
         };
         /** 영수증 상세 */
         get: operations["getReceiptsById"];
-        /** 영수증 필드 수정 */
+        /**
+         * 영수증 필드 수정
+         * @description 보낸 값으로 vendor, date, total, items를 통째로 바꾸고(빠진 값은 비운다) warnings를 다시 계산한다.
+         *     PENDING 상태에서만 고칠 수 있다. 경비 등록(승인)은 단계 4의 승인함에서 한다.
+         */
         put: operations["putReceiptsById"];
         post?: never;
         delete?: never;
@@ -775,12 +779,16 @@ export interface components {
             summary?: string | null;
             /**
              * @description 읽어 낸 원문 텍스트. 메일은 머리말(보낸 사람·받는 사람·제목·날짜)과 본문, 카톡·CSV는 파일 전체, PDF는 텍스트 층이 있을 때만.
-             *     이미지는 OCR(단계 3) 전까지 null.
+             *     이미지는 글자 읽기(OCR) 결과이고, 읽힌 글자가 없으면 null.
              */
             rawText?: string | null;
             hasOriginal?: boolean;
             processedBy?: components["schemas"]["ProcessedModel"];
             failureReason?: string | null;
+            /** @description 보낸 사람이 답을 요청했는지. 분석하지 않은 문서는 null */
+            needsReply?: boolean | null;
+            /** @description 답장이 필요한 메일·카톡에만 있다. 발송 기능은 없다 */
+            draft?: components["schemas"]["ReplyDraft"] | null;
             /** @description 이 문서에서 AI가 뽑은 할 일(origin=ai). 근거(evidence)가 원문에 없는 항목은 저장하지 않는다 */
             tasks?: components["schemas"]["Task"][];
             /** @description 이 문서에서 AI가 뽑은 일정(origin=ai). 근거가 원문에 없는 항목은 저장하지 않는다 */
@@ -873,6 +881,12 @@ export interface components {
             /** @description 시간이 겹치는 다른 일정 id */
             conflicts?: number[];
         };
+        /** @description AI가 만든 답장 초안. 읽기 전용이며 어디로도 발송되지 않는다. 승인·수정은 단계 4의 승인함에서 한다 */
+        ReplyDraft: {
+            body: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
         ReceiptUpdate: {
             vendor?: string;
             /** Format: date */
@@ -893,7 +907,11 @@ export interface components {
             status: "PENDING" | "REGISTERED" | "REJECTED";
             /** Format: int64 */
             sourceDocumentId?: number;
-            /** @description 검증 실패 항목 (필드명과 사유) */
+            /**
+             * @description 검증 실패 항목 (필드명과 사유). field는 vendor, date, total, items 중 하나.
+             *     읽지 못한 값, 날짜 형식 오류, 미래 날짜, 품목 합(수량×단가)과 total의 차이가 1원을 넘는 경우를 담는다.
+             *     값이 틀려 보여도 읽은 그대로 저장하고 경고만 남긴다
+             */
             warnings?: {
                 field?: string;
                 reason?: string;
@@ -1368,6 +1386,9 @@ export interface operations {
                     "application/json": components["schemas"]["Receipt"];
                 };
             };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     getApprovals: {
