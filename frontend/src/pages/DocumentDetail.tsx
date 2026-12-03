@@ -224,8 +224,8 @@ function DocumentDetail({ id }: { id: string }) {
           </section>
 
           {warnings.length > 0 && (
-            <section aria-label="걸러낸 항목">
-              <h2>걸러낸 항목</h2>
+            <section aria-label="확인할 점">
+              <h2>확인할 점</h2>
               <ul className="warnings">
                 {warnings.map((warning, index) => (
                   <li key={index}>{warning.reason}</li>

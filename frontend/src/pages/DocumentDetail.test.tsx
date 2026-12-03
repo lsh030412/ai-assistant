@@ -60,7 +60,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('분류·확신도·요약, 할 일·일정·거래처와 근거, 걸러낸 항목, 원문을 보여 준다', async () => {
+it('분류·확신도·요약, 할 일·일정·거래처와 근거, 확인할 점, 원문을 보여 준다', async () => {
   vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(Response.json(ready))));
   renderDetail();
 
@@ -86,7 +86,7 @@ it('분류·확신도·요약, 할 일·일정·거래처와 근거, 걸러낸 �
   expect(entities.textContent).toContain('다른 표기: (주)가나상사');
   expect(entities.textContent).toContain('[금액] 850원');
 
-  expect(screen.getByRole('region', { name: '걸러낸 항목' }).textContent).toContain('근거를 찾지 못해');
+  expect(screen.getByRole('region', { name: '확인할 점' }).textContent).toContain('근거를 찾지 못해');
   expect(screen.getByRole('region', { name: '원문' }).textContent).toContain('12/2(수)까지');
   expect(screen.getByText(/클라우드 모델/)).toBeTruthy();
 });
@@ -108,7 +108,7 @@ it('뽑힌 것이 없으면 없다고 알려 준다', async () => {
 
   expect(await screen.findByText('뽑힌 할 일이 없습니다.')).toBeTruthy();
   expect(screen.getByText('뽑힌 일정이 없습니다.')).toBeTruthy();
-  expect(screen.queryByRole('region', { name: '걸러낸 항목' })).toBeNull();
+  expect(screen.queryByRole('region', { name: '확인할 점' })).toBeNull();
 });
 
 it('글자를 읽지 못한 문서는 분류하지 않았다고 알려 준다', async () => {
