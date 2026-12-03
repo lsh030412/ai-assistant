@@ -28,3 +28,25 @@
 .warnings {
   color: #92400e;
 }
+
+.receipt img {
+  max-width: min(360px, 100%);
+  border: 1px solid #e2e8f0;
+}
+
+.receipt label {
+  display: flex;
+  gap: 8px;
+  margin: 6px 0;
+}
+
+.receipt .warned {
+  background: #fef3c7;
+}
+
+.receipt-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}

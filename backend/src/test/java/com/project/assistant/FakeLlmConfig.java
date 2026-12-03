@@ -14,4 +14,10 @@ public class FakeLlmConfig {
 		return new FakeLlmGateway();
 	}
 
+	@Bean
+	@Primary
+	FakeOcrGateway fakeOcrGateway() {
+		return new FakeOcrGateway();
+	}
+
 }

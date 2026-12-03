@@ -25,6 +25,9 @@ import com.project.assistant.input.InputAdapter.InputFile;
 import com.project.assistant.input.InputAdapter.ParsedInput;
 import com.project.assistant.input.InputReadException;
 import com.project.assistant.input.UploadAdapter;
+import com.project.assistant.ocr.OcrException;
+import com.project.assistant.ocr.OcrService;
+import com.project.assistant.receipt.ReceiptStore;
 import com.project.assistant.understanding.ExtractionStore;
 import com.project.assistant.understanding.Understanding;
 import com.project.assistant.understanding.UnderstandingService;
@@ -58,6 +61,10 @@ public class DocumentService {
 
 	private final JsonMapper json;
 
+	private final OcrService ocr;
+
+	private final ReceiptStore receipts;
+
 	/** 읽기는 한 줄로 차례대로 처리한다. 단계 2부터 이 자리에 이해 파이프라인이 들어온다. */
 	private final ExecutorService worker = Executors.newSingleThreadExecutor(runnable -> {
 		Thread thread = new Thread(runnable, "document-processor");
@@ -66,7 +73,10 @@ public class DocumentService {
 	});
 
 	public DocumentService(DocumentRepository repository, OriginalFileStore store, UploadAdapter uploadAdapter,
-			UnderstandingService understanding, ExtractionStore extractions, JsonMapper json) {
+			UnderstandingService understanding, ExtractionStore extractions, JsonMapper json,
+			OcrService ocr, ReceiptStore receipts) {
+		this.ocr = ocr;
+		this.receipts = receipts;
 		this.repository = repository;
 		this.store = store;
 		this.uploadAdapter = uploadAdapter;
@@ -126,8 +136,12 @@ public class DocumentService {
 				byte[] content = store.read(document.getStoredPath());
 				ParsedInput parsed = uploadAdapter
 					.read(new InputFile(document.getOriginalFilename(), document.getFileType(), content));
-				document.storeRead(parsed.title(), parsed.sender(), parsed.receivedAt(), parsed.rawText(),
-						OffsetDateTime.now());
+				String rawText = parsed.rawText();
+				if (document.getFileType() == FileType.IMAGE) {
+					String text = ocr.read(content, (content[0] & 0xFF) == 0x89 ? "png" : "jpg");
+					rawText = text.isBlank() ? null : text;
+				}
+				document.storeRead(parsed.title(), parsed.sender(), parsed.receivedAt(), rawText, OffsetDateTime.now());
 				document = repository.save(document);
 				understand(document);
 			}
@@ -139,9 +153,14 @@ public class DocumentService {
 				log.warn("문서 {} 원본 파일을 읽지 못함", id, ex);
 				document.markFailed("저장된 원본 파일을 읽지 못했습니다.", OffsetDateTime.now());
 			}
+			catch (OcrException ex) {
+				log.info("문서 {} 글자 읽기 실패: {}", id, ex.getMessage());
+				document.markFailed(ex.getMessage(), OffsetDateTime.now());
+			}
 			catch (UnderstandingException ex) {
 				log.info("문서 {} 분석 실패: {}", id, ex.getMessage());
 				extractions.clear(id);
+				receipts.clear(id);
 				document.markFailed(ex.getMessage(), OffsetDateTime.now());
 			}
 			repository.save(document);
@@ -156,6 +175,7 @@ public class DocumentService {
 	private void understand(Document document) throws UnderstandingException {
 		if (document.getRawText() == null || document.getRawText().isBlank()) {
 			extractions.clear(document.getId());
+			receipts.clear(document.getId());
 			document.markReady(OffsetDateTime.now());
 			return;
 		}
@@ -164,6 +184,9 @@ public class DocumentService {
 		extractions.replace(document.getId(), result, now);
 		document.storeUnderstanding(result.category(), result.confidence(), result.summary(),
 				warningsJson(result.warnings()), understanding.location(), now);
+		boolean replyable = document.getFileType() == FileType.EML || document.getFileType() == FileType.KAKAO_TXT;
+		document.storeReply(replyable && result.needsReply(), replyable ? result.replyDraft() : null, now);
+		receipts.save(document.getId(), document.getFileType() == FileType.IMAGE ? result.receipt() : null);
 		document.markReady(now);
 	}
 
@@ -195,6 +218,7 @@ public class DocumentService {
 			throw new ApiException(HttpStatus.CONFLICT, "CONFLICT", "실패한 문서만 다시 처리할 수 있습니다.");
 		}
 		extractions.clear(id);
+		receipts.clear(id);
 		document.resetForReprocess(OffsetDateTime.now());
 		document = repository.save(document);
 		worker.execute(() -> process(id));

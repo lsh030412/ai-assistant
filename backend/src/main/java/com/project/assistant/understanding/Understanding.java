@@ -5,10 +5,12 @@ import java.time.OffsetDateTime;
 import java.util.List;
 
 import com.project.assistant.document.Warning;
+import com.project.assistant.receipt.ReceiptData;
 
 /** 모델 출력을 검증해 얻은 결과. 여기에 들어 있는 항목은 모두 규칙 검증과 근거 확인을 통과한 것이다. */
 public record Understanding(String category, float confidence, String summary, List<TaskItem> tasks,
-		List<EventItem> events, List<CompanyItem> companies, List<AmountItem> amounts, List<Warning> warnings) {
+		List<EventItem> events, List<CompanyItem> companies, List<AmountItem> amounts, List<Warning> warnings,
+		boolean needsReply, String replyDraft, ReceiptData receipt) {
 
 	public record TaskItem(String title, LocalDate due, String evidence) {
 	}

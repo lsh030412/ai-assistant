@@ -54,6 +54,12 @@ public class Document {
 	/** 걸러낸 항목과 사유(JSON 배열) */
 	private String warnings;
 
+	private Boolean needsReply;
+
+	private String draftBody;
+
+	private OffsetDateTime draftCreatedAt;
+
 	/** 처리한 모델의 위치(cloud, local) */
 	private String processedBy;
 
@@ -105,6 +111,25 @@ public class Document {
 		this.updatedAt = now;
 	}
 
+	/** 답장 필요 여부와 초안. 초안은 어디로도 발송되지 않는다. */
+	public void storeReply(boolean needsReply, String draftBody, OffsetDateTime now) {
+		this.needsReply = needsReply;
+		this.draftBody = draftBody;
+		this.draftCreatedAt = draftBody == null ? null : now;
+	}
+
+	public Boolean getNeedsReply() {
+		return needsReply;
+	}
+
+	public String getDraftBody() {
+		return draftBody;
+	}
+
+	public OffsetDateTime getDraftCreatedAt() {
+		return draftCreatedAt;
+	}
+
 	public void markReady(OffsetDateTime now) {
 		this.failureReason = null;
 		this.status = DocumentStatus.READY;
@@ -119,11 +144,17 @@ public class Document {
 		this.warnings = null;
 		this.processedBy = null;
 		this.failureReason = null;
+		this.needsReply = null;
+		this.draftBody = null;
+		this.draftCreatedAt = null;
 		this.status = DocumentStatus.UPLOADED;
 		this.updatedAt = now;
 	}
 
 	public void markFailed(String reason, OffsetDateTime now) {
+		this.needsReply = null;
+		this.draftBody = null;
+		this.draftCreatedAt = null;
 		this.category = null;
 		this.confidence = null;
 		this.summary = null;
