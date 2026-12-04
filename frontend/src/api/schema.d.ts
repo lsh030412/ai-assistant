@@ -265,6 +265,9 @@ export interface paths {
          *     - AUTO: 바로 승인 처리하고 실행 이력에 남긴다.
          *     - NOTIFY: AUTO와 똑같이 바로 처리하되, 실행 이력의 autonomy가 NOTIFY라 화면에서 알려 준다(지연 실행은 하지 않는다).
          *     - 경고가 있는 영수증은 설정과 관계없이 PENDING이다.
+         *
+         *     **calendar 항목**(구글 캘린더 쓰기)은 문서가 아니라 구글 동기화가 만든다. `documentId`는 없을 수 있고,
+         *     `calendarOp`(CREATE·UPDATE·DELETE)와 `event`(승인하면 구글에 쓰는 지금 값)를 담는다. 자율 단계는 `googleCalendarWrite`.
          */
         get: operations["getApprovals"];
         put?: never;
@@ -291,6 +294,7 @@ export interface paths {
          *     - receipt: 경비 등록(영수증 status=REGISTERED). 날짜나 합계가 비어 있으면 400 `INVALID`
          *     - task·event: 승인 상태가 APPROVED가 된다
          *     - category: AI가 고른 분류(suggestedCategory)를 확정한다
+         *     - calendar: 구글 캘린더에 쓴다. 연결이 없으면 409 `CALENDAR_NOT_CONNECTED`, 구글 호출이 실패하면 502 `CALENDAR_ERROR`이고 항목은 PENDING으로 남는다
          */
         post: operations["postApprovalsByIdApprove"];
         delete?: never;
@@ -313,6 +317,7 @@ export interface paths {
          * @description 항목 type에 맞는 필드 하나를 보낸다(draft=bodyFinal, task=task, event=event, receipt=receipt, category=category).
          *     status는 EDITED가 된다. 초안은 bodyOriginal을 바꾸지 않고 bodyFinal에 저장한다. task·event·receipt는 보낸 값으로 통째로 바꾼다.
          *     맞는 필드가 없거나 값이 잘못되면 400 `INVALID`, PENDING이 아니면 409 `CONFLICT`.
+         *     calendar 항목은 수정 후 승인이 없다(400 `INVALID`). 일정을 고치면 대기 항목이 새 값을 따른다.
          */
         post: operations["postApprovalsByIdEdit"];
         delete?: never;
@@ -375,6 +380,9 @@ export interface paths {
          * 되돌리기 (구글 캘린더에 쓴 일정은 구글에서도 원복)
          * @description 그 실행 전의 상태로 돌린다. 승인 항목은 PENDING, 수정한 값(초안 bodyFinal, task·event·receipt 필드, 분류)은 이전 값이 된다.
          *     할 일·일정은 지우지 않고 승인 대기로 돌린다. 이미 되돌린 실행은 409 `CONFLICT`.
+         *     구글 쓰기(EVENT_GOOGLE_WRITE)를 되돌리면 구글에서 CREATE는 삭제, UPDATE는 이전 값으로 복원, DELETE는 다시 만든다
+         *     (앱의 일정 내용은 바꾸지 않는다). 구글 호출이 실패하면 502 `CALENDAR_ERROR`이고 아무것도 바뀌지 않는다.
+         *     구글에 올라가 있는 일정의 승인(EVENT_CREATED)은 구글 쓰기를 먼저 되돌려야 한다(409 `CONFLICT`).
          */
         post: operations["postActionsByIdUndo"];
         delete?: never;
@@ -579,10 +587,22 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 일정 조회 (기간 필터) */
+        /**
+         * 일정 조회 (기간 필터)
+         * @description **등록된 일정만** 돌려준다: 직접 추가한 것, 플래너가 만든 것, 구글·.ics에서 가져온 것, AI가 추출해 승인(APPROVED·EDITED)된 것.
+         *     승인 대기·거절 상태의 AI 일정과 삭제한 일정은 나오지 않는다(승인함에서 본다).
+         *     `from`·`to`를 주면 [from, to)와 겹치는 일정만. 시작 시각 순.
+         */
         get: operations["getEvents"];
         put?: never;
-        /** 일정 직접 추가 (사용자 입력은 승인함을 거치지 않음) */
+        /**
+         * 일정 직접 추가 (사용자 입력은 승인함을 거치지 않음)
+         * @description origin=manual. `end`가 `start`보다 앞서거나 title이 비면 400 `INVALID`.
+         *     구글 캘린더에는 바로 쓰지 않는다(동기화 때 자율 단계를 따라 처리).
+         *
+         *     **충돌**: 시각이 있는 일정끼리 시간이 겹치면 충돌이다. `end`가 없으면 1시간으로 본다. 앞 일정의 끝과 뒤 일정의 시작이 같으면 충돌이 아니다.
+         *     종일 일정은 충돌과 빈 시간 계산에서 뺀다. 충돌이 있어도 저장은 한다.
+         */
         post: operations["postEvents"];
         delete?: never;
         options?: never;
@@ -598,10 +618,19 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** 일정 수정 */
+        /**
+         * 일정 수정
+         * @description 보낸 값으로 통째로 바꾼다(직접 추가와 같은 검증). origin·근거는 바뀌지 않는다.
+         *     구글에서 가져온 일정(origin=google)은 읽기 전용이라 409 `READ_ONLY`. 승인 대기·거절 상태의 AI 일정은 409 `CONFLICT`.
+         *     구글에 반영된 일정을 고치면 `syncState`가 `PENDING_EXPORT`가 되고 다음 동기화 때 처리한다.
+         */
         put: operations["putEventsById"];
         post?: never;
-        /** 일정 삭제 */
+        /**
+         * 일정 삭제
+         * @description 앱 목록에서 사라진다. 구글에 반영된 일정이면 구글 삭제가 다음 동기화 때 자율 단계를 따라 처리된다(승인 전에는 구글에 남는다).
+         *     아직 구글에 안 간 일정의 대기 중인 구글 쓰기 항목은 함께 없앤다. origin=google은 409 `READ_ONLY`.
+         */
         delete: operations["deleteEventsById"];
         options?: never;
         head?: never;
@@ -615,7 +644,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 할 일 조회 */
+        /**
+         * 할 일 조회
+         * @description **등록된 할 일만**(일정 조회와 같은 기준). 마감이 이른 순, 마감 없는 것은 뒤.
+         */
         get: operations["getTasks"];
         put?: never;
         /** 할 일 직접 추가 */
@@ -651,7 +683,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 빈 시간 후보 */
+        /**
+         * 빈 시간 후보
+         * @description [from, to) 안에서 길이가 `minutes` 이상인 빈 구간을 이른 순으로 최대 10개. 매일 09:00~18:00(한국 시간)만 본다(주말 포함).
+         *     기본은 지금부터 7일. `minutes`는 15~480, 기간은 최대 31일(아니면 400 `INVALID`). 종일 일정은 무시한다.
+         */
         get: operations["getCalendarFreeSlots"];
         put?: never;
         post?: never;
@@ -668,7 +704,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 구글 캘린더 연동 상태 */
+        /**
+         * 구글 캘린더 연동 상태
+         * @description 연결 전, 승인 만료, 서버 설정이 없으면 `connected: false`이고 `message`에 이유를 적는다. 토큰·캘린더 ID는 응답에 없다.
+         */
         get: operations["getCalendarGoogleStatus"];
         put?: never;
         post?: never;
@@ -687,8 +726,33 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 구글 캘린더 OAuth 시작 (calendar.events 범위, 전용 캘린더만 사용) */
+        /**
+         * 구글 캘린더 OAuth 시작 (calendar.events 범위, 전용 캘린더만 사용)
+         * @description 서버에 설정된 **전용 캘린더 하나만** 쓴다. 설정이 없거나 보조 캘린더 ID(`...@group.calendar.google.com`)가 아니면
+         *     503 `CALENDAR_UNAVAILABLE`(기본 캘린더를 실수로 쓰지 않기 위한 검사). Gmail 연결과 따로 저장하며 범위는 `calendar.events`뿐이다.
+         */
         post: operations["postCalendarGoogleConnect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calendar/google/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 구글 동의 화면이 돌려보내는 주소 (화면에서 직접 부르지 않음)
+         * @description `state`가 connect에서 만든 값과 같고 아직 쓰이지 않았을 때만 `code`를 토큰으로 바꾼다.
+         *     성공하면 화면의 `/settings?calendar=connected`, 실패·거절이면 `/settings?calendar=failed`로 보낸다.
+         */
+        get: operations["getCalendarGoogleCallback"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -704,7 +768,20 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 수동 동기화. 가져오기는 즉시, 내보내기는 자율 단계 설정을 따라 승인함에 쌓일 수 있음 */
+        /**
+         * 수동 동기화. 가져오기는 즉시, 내보내기는 자율 단계 설정을 따라 승인함에 쌓일 수 있음
+         * @description 자동 주기 동기화는 없다.
+         *
+         *     **가져오기**(구글 → 앱): 전용 캘린더에서 바뀐 것만 가져온다(처음에는 30일 전 이후). 반복 일정은 회차별로 가져온다.
+         *     가져온 일정은 origin=google, syncState=IMPORTED이고 앱에서 고칠 수 없다. 구글에서 바뀌거나 지워지면 따라간다. 참석자 정보는 저장하지 않는다.
+         *     앱이 구글에 만든 일정은 다시 가져오지 않는다(`skippedDuplicates`). 앱 일정을 구글에서 고쳐도 앱 값은 바뀌지 않으며,
+         *     구글에서 지우면 앱 일정은 남고 `LOCAL_ONLY`가 된다(그 일정을 다시 고치기 전에는 다시 올리지 않는다).
+         *
+         *     **내보내기**(앱 → 구글): 등록된 앱 일정 중 새로 생겼거나 바뀌었거나 지워진 것마다 구글 쓰기 하나를 만든다.
+         *     자율 단계 `googleCalendarWrite`를 따른다. APPROVAL(기본)이면 승인함의 `calendar` 항목으로 올려 두고 구글은 바뀌지 않는다.
+         *     AUTO·NOTIFY면 바로 쓰고 실행 이력에 남긴다. 같은 일정의 대기 항목은 하나만 있고, 거절하면 일정을 다시 고치기 전에는 올리지 않는다.
+         *     참석자를 넣지 않고 알림 발송을 끈 채로 쓴다.
+         */
         post: operations["postCalendarGoogleSync"];
         delete?: never;
         options?: never;
@@ -719,7 +796,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** .ics 내보내기 */
+        /**
+         * .ics 내보내기
+         * @description 등록된 일정 전부(구글에서 가져온 것 포함). 참석자(ATTENDEE)·주최자는 넣지 않는다.
+         */
         get: operations["getCalendarExportIcs"];
         put?: never;
         post?: never;
@@ -738,7 +818,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** .ics 가져오기 */
+        /**
+         * .ics 가져오기
+         * @description VEVENT의 제목·시작·끝·장소·설명만 읽어 origin=manual 일정으로 넣는다. 같은 UID는 다시 넣지 않는다.
+         *     참석자는 무시한다. 반복(RRULE) 일정과 읽을 수 없는 항목은 건너뛰고 `skipped`에 센다. 최대 1MB.
+         */
         post: operations["postCalendarImportIcs"];
         delete?: never;
         options?: never;
@@ -1020,7 +1104,7 @@ export interface components {
             }[];
         };
         /** @enum {string} */
-        ApprovalType: "draft" | "receipt" | "task" | "event" | "category";
+        ApprovalType: "draft" | "receipt" | "task" | "event" | "category" | "calendar";
         /** @enum {string} */
         ApprovalStatus: "PENDING" | "APPROVED" | "EDITED" | "REJECTED";
         ApprovalItem: {
@@ -1044,6 +1128,11 @@ export interface components {
             receipt?: components["schemas"]["Receipt"];
             task?: components["schemas"]["Task"];
             event?: components["schemas"]["Event"];
+            /**
+             * @description calendar 전용
+             * @enum {string}
+             */
+            calendarOp?: "CREATE" | "UPDATE" | "DELETE";
             suggestedCategory?: components["schemas"]["Category"];
             category?: components["schemas"]["Category"];
             /** Format: float */
@@ -1054,7 +1143,7 @@ export interface components {
             /** Format: int64 */
             id: number;
             /**
-             * @description DRAFT_APPROVED, TASK_CREATED, EVENT_CREATED, RECEIPT_REGISTERED, CATEGORY_CONFIRMED, 거절은 DRAFT_REJECTED처럼 TYPE_REJECTED. 이후 단계에서 EVENT_GOOGLE_WRITE 등 추가
+             * @description DRAFT_APPROVED, TASK_CREATED, EVENT_CREATED, RECEIPT_REGISTERED, CATEGORY_CONFIRMED, 거절은 DRAFT_REJECTED처럼 TYPE_REJECTED. 구글 쓰기는 EVENT_GOOGLE_WRITE(거절은 CALENDAR_REJECTED)
              * @example EVENT_CREATED
              */
             kind: string;
@@ -1114,7 +1203,11 @@ export interface components {
              *     - listUnansweredMails `{}` → documents. 답장이 필요하다고 분석됐고 초안이 아직 승인(APPROVED·EDITED)되지 않은 메일. 최신순 최대 5통. 실제로 답장을 보냈는지는 알 수 없다
              *     - createTask `{title, due?}` → task. 사용자가 계획을 승인해 만든 것이므로 origin=manual이고 승인함에 올리지 않는다
              *     - createDraft `{documentId}` 또는 `{fromStep}`(앞의 listUnansweredMails·searchMemory 단계의 문서들) → documents. 초안이 없는 메일·카톡에만 만들어 승인함에 올린다(자율 단계 설정을 따름). 이미 있으면 그대로 둔다. 보내지 않는다
-             *     - listEvents, createEvent, updateEvent, findFreeSlots 는 단계 6B에서 추가한다. 그 전에는 계획에 나오지 않는다
+             *     - listEvents `{from, to}`(날짜) → events. 등록된 일정
+             *     - createEvent `{title, start, end?, allDay?, location?}` → events. 계획 승인이 확인이라 origin=manual로 바로 등록. 겹치면 summary에 알린다
+             *     - updateEvent `{titleContains, date?, start?, end?, title?, location?}` → events. 플래너는 명령만 보므로 id 대신 제목 일부(와 그 일정의 지금 날짜 date)로 찾는다. 하나만 맞을 때 고치고, 없거나 여럿이면 FAILED. 구글에서 가져온 일정은 고치지 않는다
+             *     - findFreeSlots `{minutes, from?, to?}` → slots
+             *     - 일정 삭제와 참석자 초대 도구는 없다. 일정 도구는 구글에 직접 쓰지 않는다(동기화·자율 단계를 따른다)
              * @enum {string}
              */
             tool: "searchMemory" | "listUnansweredMails" | "createTask" | "listEvents" | "createEvent" | "updateEvent" | "findFreeSlots" | "createDraft";
@@ -1129,6 +1222,13 @@ export interface components {
         PlanStepResult: {
             /** @description 사람이 읽는 한 줄 결과 */
             summary: string;
+            events?: components["schemas"]["Event"][];
+            slots?: {
+                /** Format: date-time */
+                start: string;
+                /** Format: date-time */
+                end: string;
+            }[];
             /** @description searchMemory에서 찾았을 때 */
             answer?: string;
             citations?: components["schemas"]["Citation"][];
@@ -1633,6 +1733,15 @@ export interface operations {
             400: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            /** @description `CALENDAR_ERROR`. calendar 항목에서 구글 호출 실패 */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     postApprovalsByIdEdit: {
@@ -1739,6 +1848,15 @@ export interface operations {
             };
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            /** @description `CALENDAR_ERROR` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     postMemoryAsk: {
@@ -2100,6 +2218,15 @@ export interface operations {
                     "application/json": components["schemas"]["Event"];
                 };
             };
+            /** @description `INVALID` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     putEventsById: {
@@ -2126,6 +2253,33 @@ export interface operations {
                     "application/json": components["schemas"]["Event"];
                 };
             };
+            /** @description `INVALID` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `NOT_FOUND` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `READ_ONLY` 또는 `CONFLICT` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     deleteEventsById: {
@@ -2145,6 +2299,24 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description `NOT_FOUND` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `READ_ONLY` 또는 `CONFLICT` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
             };
         };
     };
@@ -2195,6 +2367,15 @@ export interface operations {
                     "application/json": components["schemas"]["Task"];
                 };
             };
+            /** @description `INVALID` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     putTasksById: {
@@ -2221,6 +2402,33 @@ export interface operations {
                     "application/json": components["schemas"]["Task"];
                 };
             };
+            /** @description `INVALID` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `NOT_FOUND` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `CONFLICT`. 승인 대기·거절 상태 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     deleteTasksById: {
@@ -2240,6 +2448,24 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description `NOT_FOUND` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `CONFLICT`. 승인 대기·거절 상태 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
             };
         };
     };
@@ -2270,6 +2496,15 @@ export interface operations {
                             end: string;
                         }[];
                     };
+                };
+            };
+            /** @description `INVALID` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -2314,6 +2549,37 @@ export interface operations {
                     };
                 };
             };
+            /** @description `CALENDAR_UNAVAILABLE`. 설정이 없거나 허용하지 않는 캘린더 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getCalendarGoogleCallback: {
+        parameters: {
+            query?: {
+                code?: string;
+                state?: string;
+                error?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 화면으로 이동 */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     postCalendarGoogleSync: {
@@ -2335,7 +2601,27 @@ export interface operations {
                         imported?: number;
                         exportedOrPending?: number;
                         skippedDuplicates?: number;
+                        /** @description 구글에서 지워져 반영한 수 */
+                        removed?: number;
                     };
+                };
+            };
+            /** @description `CALENDAR_NOT_CONNECTED`. 연결되지 않았거나 승인이 만료됨 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `CALENDAR_UNAVAILABLE`. 구글 호출 실패 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -2385,7 +2671,27 @@ export interface operations {
                     "application/json": {
                         imported?: number;
                         skippedDuplicates?: number;
+                        /** @description 반복 일정 등 가져오지 않은 수 */
+                        skipped?: number;
                     };
+                };
+            };
+            /** @description `INVALID`. iCalendar 형식이 아님 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `FILE_TOO_LARGE` */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
