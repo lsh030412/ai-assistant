@@ -3,6 +3,7 @@ import { icsExportUrl, importIcs, listEvents, type CalendarEvent } from '../api/
 import { addMonths, covers, dayOf, monthGrid, ORIGIN_BADGE, timeLabel, today } from './calendarDates';
 import CalendarSettings from './CalendarSettings';
 import EventForm from './EventForm';
+import SyncNotice from './SyncNotice';
 import TaskList from './TaskList';
 import './Inbox.css';
 import './DocumentDetail.css';
@@ -28,6 +29,8 @@ export default function Calendar() {
   const [view, setView] = useState<'month' | 'list'>('month');
   const [form, setForm] = useState<{ event: CalendarEvent | null; day: string; key: number } | null>(null);
   const [reload, setReload] = useState(0);
+  // 구글에 보낼 변경이 생길 때마다 올려서 안내를 새로 띄운다. 0이면 안내 없음.
+  const [unsent, setUnsent] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -55,6 +58,8 @@ export default function Calendar() {
   };
 
   const saved = (event: CalendarEvent | null) => {
+    // 저장한 일정, 또는 구글에 올라가 있던 일정의 삭제만 구글에 보낼 것이 있다.
+    if (event || (form?.event?.syncState && form.event.syncState !== 'LOCAL_ONLY')) setUnsent((n) => n + 1);
     setForm(null);
     const overlaps = event?.conflicts?.length ?? 0;
     setMessage(overlaps > 0 ? `저장했습니다. 겹치는 일정이 ${overlaps}건 있습니다.` : null);
@@ -121,6 +126,7 @@ export default function Calendar() {
         </div>
       )}
       {message && <p role="status">{message}</p>}
+      {unsent > 0 && <SyncNotice key={unsent} onSynced={refresh} />}
       {!events && !error && <p role="status">일정을 불러오는 중…</p>}
 
       {form && (
