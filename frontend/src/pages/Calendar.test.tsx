@@ -138,6 +138,16 @@ it('저장하면 구글에 아직 안 올라갔다고 알리고 그 자리에서
   expect(calls.filter((c) => c.path === '/api/calendar/google/sync')).toHaveLength(1);
 });
 
+it('달력 위의 버튼으로도 동기화하고 일정을 다시 읽는다', async () => {
+  const calls = mockServer();
+  renderCalendar();
+
+  fireEvent.click(await screen.findByRole('button', { name: '구글 동기화' }));
+
+  expect(await screen.findByText(/가져옴 1건, 구글에서 지워짐 0건/)).toBeTruthy();
+  await waitFor(() => expect(calls.filter((c) => c.method === 'GET' && c.path === '/api/events')).toHaveLength(2));
+});
+
 it('동기화 결과를 알린다', async () => {
   mockServer();
   renderCalendar();

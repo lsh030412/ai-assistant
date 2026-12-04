@@ -3,6 +3,7 @@ import { icsExportUrl, importIcs, listEvents, type CalendarEvent } from '../api/
 import { addMonths, covers, dayOf, monthGrid, ORIGIN_BADGE, timeLabel, today } from './calendarDates';
 import CalendarSettings from './CalendarSettings';
 import EventForm from './EventForm';
+import SyncButton from './SyncButton';
 import SyncNotice from './SyncNotice';
 import TaskList from './TaskList';
 import './Inbox.css';
@@ -116,6 +117,7 @@ export default function Calendar() {
         <button type="button" onClick={() => open(null, today())}>
           일정 추가
         </button>
+        <SyncButton onSynced={refresh} />
       </div>
       {error && (
         <div role="alert">
