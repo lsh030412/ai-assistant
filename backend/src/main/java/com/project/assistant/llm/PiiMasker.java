@@ -17,7 +17,7 @@ public final class PiiMasker {
 
 	/** 앞에서 가린 것은 뒤의 규칙에 걸리지 않으므로 순서가 중요하다(전화번호를 계좌보다 먼저). */
 	private static final List<Kind> KINDS = List.of(
-			new Kind("주민번호", Pattern.compile("(?<!\\d)\\d{6}-[1-8]\\d{6}(?!\\d)")),
+			new Kind("주민번호", Pattern.compile("(?<!\\d)\\d{6}-\\d{7}(?!\\d)")),
 			new Kind("카드번호", Pattern.compile("(?<![\\d-])\\d{4}([- ])\\d{4}\\1\\d{4}\\1\\d{4}(?![\\d-])")),
 			new Kind("메일", Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")),
 			new Kind("전화", Pattern.compile(

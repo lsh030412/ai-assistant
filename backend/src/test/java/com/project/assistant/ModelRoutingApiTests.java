@@ -68,6 +68,32 @@ class ModelRoutingApiTests extends ScheduleTestBase {
 		assertThat(getJson("/api/settings/model").path("localAvailable").asBoolean()).isFalse();
 	}
 
+	/** 마스킹 누락 점검: 라벨에 민감 정보가 표시된 샘플(m12 계좌, m16 전화, m20 주민번호·전화, m21 카드). */
+	@Test
+	void labelledSensitiveSamplesStayLocalOrAreMasked() throws Exception {
+		llm.respondWith((system, user) -> RESULT);
+		localLlm.respondWith((system, user) -> RESULT);
+		for (String name : new String[] { "m12", "m20", "m21" }) {
+			assertThat(uploadAndWait(name + ".eml", sample("mail/" + name + ".eml")).path("processedBy").asString())
+				.as(name).isEqualTo("local");
+		}
+		assertThat(llm.calls()).isEmpty();
+		uploadAndWait("m16.eml", sample("mail/m16.eml"));
+
+		mode("cloud");
+		jdbc.update("DELETE FROM llm_cache");
+		for (String name : new String[] { "m12", "m16", "m20", "m21" }) {
+			uploadAndWait(name + ".eml", sample("mail/" + name + ".eml"));
+		}
+
+		assertThat(llm.calls()).hasSizeGreaterThanOrEqualTo(4).allSatisfy(call -> assertThat(call.user())
+			// 주민번호, 카드번호, 전화번호, 계좌번호 모양이 남아 있지 않다.
+			.doesNotContainPattern("\\d{6}-\\d{7}")
+			.doesNotContainPattern("\\d{4}[- ]\\d{4}[- ]\\d{4}[- ]\\d{4}")
+			.doesNotContainPattern("0\\d{1,2}-\\d{3,4}-\\d{4}")
+			.doesNotContainPattern("\\d{3}-\\d{2,6}-\\d{4,8}"));
+	}
+
 	@Test
 	void modeChangesApplyToTheNextCall() throws Exception {
 		mode("local");
