@@ -1,7 +1,5 @@
 package com.project.assistant.understanding;
 
-import java.sql.Timestamp;
-import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -22,14 +20,6 @@ import com.project.assistant.understanding.Understanding.TaskItem;
 /** 추출 결과(할 일·일정·거래처·금액)의 저장과 조회. 거래처는 표기가 달라도 같은 행으로 통합한다. */
 @Component
 public class ExtractionStore {
-
-	public record TaskRow(long id, String title, LocalDate due, boolean done, String note, String origin,
-			String evidence, Long sourceDocumentId) {
-	}
-
-	public record EventRow(long id, String title, OffsetDateTime start, OffsetDateTime end, boolean allDay,
-			String location, String note, String origin, String evidence, Long sourceDocumentId) {
-	}
 
 	public record EntityRow(long id, String name, String type, Long value, List<String> aliases, String evidence,
 			long sourceDocumentId) {
@@ -139,25 +129,6 @@ public class ExtractionStore {
 		return new ArrayList<>(map.values());
 	}
 
-	public List<TaskRow> tasks(long documentId) {
-		return jdbc.query("SELECT id, title, due, done, note, origin, evidence, source_document_id FROM tasks "
-				+ "WHERE source_document_id = ? ORDER BY id", (rs, i) -> new TaskRow(rs.getLong("id"),
-						rs.getString("title"), rs.getObject("due", LocalDate.class), rs.getBoolean("done"),
-						rs.getString("note"), rs.getString("origin"), rs.getString("evidence"),
-						rs.getObject("source_document_id", Long.class)),
-				documentId);
-	}
-
-	public List<EventRow> events(long documentId) {
-		return jdbc.query("SELECT id, title, start_at, end_at, all_day, location, note, origin, evidence, "
-				+ "source_document_id FROM events WHERE source_document_id = ? ORDER BY start_at, id",
-				(rs, i) -> new EventRow(rs.getLong("id"), rs.getString("title"), odt(rs.getTimestamp("start_at")),
-						odt(rs.getTimestamp("end_at")), rs.getBoolean("all_day"), rs.getString("location"),
-						rs.getString("note"), rs.getString("origin"), rs.getString("evidence"),
-						rs.getObject("source_document_id", Long.class)),
-				documentId);
-	}
-
 	public List<EntityRow> entities(long documentId) {
 		List<EntityRow> rows = jdbc.query("SELECT e.id, e.name, e.type, e.value, de.evidence FROM document_entities de "
 				+ "JOIN entities e ON e.id = de.entity_id WHERE de.document_id = ? ORDER BY e.type, e.id",
@@ -174,8 +145,5 @@ public class ExtractionStore {
 		return result;
 	}
 
-	private static OffsetDateTime odt(Timestamp ts) {
-		return ts == null ? null : ts.toInstant().atOffset(java.time.ZoneOffset.UTC);
-	}
 
 }

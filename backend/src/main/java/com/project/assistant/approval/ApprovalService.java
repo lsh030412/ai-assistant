@@ -16,21 +16,25 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.project.assistant.calendar.CalendarGateway;
+import com.project.assistant.calendar.CalendarWriter;
 import com.project.assistant.common.ApiException;
 import com.project.assistant.document.Document;
 import com.project.assistant.receipt.ReceiptData;
 import com.project.assistant.receipt.ReceiptStore;
+import com.project.assistant.schedule.ScheduleStore;
 
 import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 승인함. AI 결과를 사람이 확인(또는 자율 단계에 따라 자동 확인)하고, 모든 처리를 되돌릴 수 있게 남긴다.
- * 어떤 처리도 저장소(DB) 밖으로 아무것도 보내지 않는다.
+ * 저장소(DB) 밖으로 나가는 처리는 calendar 항목(전용 구글 캘린더 쓰기) 하나뿐이다.
  */
 @Service
 public class ApprovalService {
 
-	public static final List<String> TYPES = List.of("draft", "receipt", "task", "event", "category");
+	public static final List<String> TYPES = List.of("draft", "receipt", "task", "event", "category",
+			"calendar");
 
 	public static final List<String> STATUSES = List.of("PENDING", "APPROVED", "EDITED", "REJECTED");
 
@@ -40,11 +44,11 @@ public class ApprovalService {
 
 	private static final Set<String> LEVELS = Set.of("AUTO", "NOTIFY", "APPROVAL");
 
-	public record Item(long id, String type, long refId, long documentId, String status, String autonomy,
+	public record Item(long id, String type, long refId, Long documentId, String status, String autonomy,
 			String bodyFinal, String suggestedCategory, OffsetDateTime createdAt) {
 	}
 
-	public record Action(long id, String kind, String summary, long approvalId, long documentId, String autonomy,
+	public record Action(long id, String kind, String summary, long approvalId, Long documentId, String autonomy,
 			OffsetDateTime at, OffsetDateTime undoneAt) {
 	}
 
@@ -61,7 +65,7 @@ public class ApprovalService {
 
 	/** 되돌리기에 필요한 처리 전 값. type에 맞는 칸만 채운다. */
 	record Snapshot(TaskEdit task, EventEdit event, ReceiptData receipt, String receiptStatus, Boolean receiptEdited,
-			String category) {
+			String category, CalendarGateway.Body calendar) {
 	}
 
 	private static final String SELECT_ITEM = "SELECT id, type, ref_id, document_id, status, autonomy, body_final, "
@@ -78,8 +82,14 @@ public class ApprovalService {
 
 	private final float confidenceThreshold;
 
-	public ApprovalService(JdbcTemplate jdbc, JsonMapper json, ReceiptStore receipts,
+	private final CalendarWriter calendar;
+
+	private final ScheduleStore store;
+
+	public ApprovalService(CalendarWriter calendar, ScheduleStore store, JdbcTemplate jdbc, JsonMapper json, ReceiptStore receipts,
 			@Value("${app.approval.confidence-threshold:0.7}") float confidenceThreshold) {
+		this.calendar = calendar;
+		this.store = store;
 		this.jdbc = jdbc;
 		this.json = json;
 		this.receipts = receipts;
@@ -125,6 +135,21 @@ public class ApprovalService {
 		if (!byDocument(documentId).containsKey("draft:" + documentId)) {
 			create("draft", documentId, documentId, autonomy().get("draft"), null);
 		}
+	}
+
+	/** 동기화가 만든 구글 쓰기를 승인함에 올린다. 문서에 속하지 않는다. */
+	@Transactional
+	public long createCalendar(long eventId, String op, String googleEventId, String level) {
+		long writeId = calendar.plan(eventId, op, googleEventId);
+		return jdbc.queryForObject("INSERT INTO approval_items (type, ref_id, status, autonomy, created_at) "
+				+ "VALUES ('calendar', ?, 'PENDING', ?, ?) RETURNING id", Long.class, writeId, level,
+				OffsetDateTime.now());
+	}
+
+	/** 자율 단계(AUTO·NOTIFY)에 따른 승인. 구글 호출이 실패하면 대기로 남는다. */
+	@Transactional
+	public void autoApprove(long id, String level) {
+		apply(find(id), "APPROVED", null, level);
 	}
 
 	/** 문서를 다시 처리하거나 실패했을 때 그 문서의 승인 항목과 이력을 지운다. */
@@ -219,6 +244,17 @@ public class ApprovalService {
 		Snapshot before = snapshot(item);
 		boolean rejected = status.equals("REJECTED");
 		switch (item.type()) {
+			case "calendar" -> {
+				if (edit != null) {
+					throw invalid("구글 캘린더 항목은 수정할 수 없습니다. 일정을 고쳐 주세요.");
+				}
+				if (rejected) {
+					calendar.reject(item.refId());
+				}
+				else {
+					before = new Snapshot(null, null, null, null, null, null, calendar.apply(item.refId()).previous());
+				}
+			}
 			case "draft" -> {
 				if (!rejected) {
 					String body = edit == null
@@ -276,6 +312,7 @@ public class ApprovalService {
 			throw conflict("이미 되돌린 실행입니다.");
 		}
 		Item item = find(action.approvalId());
+		checkUndoable(item, actionId);
 		Snapshot before = json.readValue(
 				jdbc.queryForObject("SELECT undo_payload FROM action_log WHERE id = ?", String.class, actionId),
 				Snapshot.class);
@@ -288,12 +325,49 @@ public class ApprovalService {
 			}
 			case "category" -> jdbc.update("UPDATE documents SET category = ? WHERE id = ?", before.category(),
 					item.documentId());
+			case "calendar" -> {
+				// 거절을 되돌릴 때는 구글에 쓴 것이 없다.
+				if (!action.kind().equals("CALENDAR_REJECTED")) {
+					calendar.undo(item.refId(), before.calendar());
+				}
+			}
 			default -> {
 				// 초안은 아래에서 bodyFinal을 비우는 것으로 끝난다.
 			}
 		}
 		jdbc.update("UPDATE approval_items SET status = 'PENDING', body_final = NULL WHERE id = ?", item.id());
 		return jdbc.query(SELECT_ACTION + " WHERE id = ?", this::action, actionId).get(0);
+	}
+
+	/** 지운 항목, 구글에 올라가 있는 일정, 뒤에 다른 구글 쓰기가 있는 항목은 되돌리지 않는다. */
+	private void checkUndoable(Item item, long actionId) {
+		if (item.type().equals("task") || item.type().equals("event")) {
+			String table = item.type().equals("task") ? "tasks" : "events";
+			if (count("SELECT count(*) FROM " + table + " WHERE id = ? AND deleted_at IS NOT NULL", item.refId()) > 0) {
+				throw conflict("삭제한 항목은 되돌릴 수 없습니다.");
+			}
+		}
+		if (item.type().equals("event")) {
+			if (count("SELECT count(*) FROM events WHERE id = ? AND google_event_id IS NOT NULL", item.refId()) > 0) {
+				throw conflict("구글 캘린더에 올린 일정입니다. 구글 쓰기를 먼저 되돌려 주세요.");
+			}
+			store.dropPendingWrites(item.refId());
+		}
+		if (item.type().equals("calendar")) {
+			long eventId = calendar.write(item.refId()).eventId();
+			if (count("SELECT count(*) FROM action_log l JOIN approval_items a ON a.id = l.approval_id "
+					+ "JOIN calendar_writes w ON a.type = 'calendar' AND w.id = a.ref_id "
+					+ "WHERE w.event_id = ? AND l.id > ? AND l.undone_at IS NULL AND l.kind = 'EVENT_GOOGLE_WRITE'",
+					eventId, actionId) > 0) {
+				throw conflict("나중에 한 구글 쓰기를 먼저 되돌려 주세요.");
+			}
+			// 같은 일정의 대기 항목은 하나만 둔다.
+			store.dropPendingWrites(eventId);
+		}
+	}
+
+	private long count(String sql, Object... args) {
+		return jdbc.queryForObject(sql, Long.class, args);
 	}
 
 	// ---------------- 자율 단계 ----------------
@@ -325,17 +399,17 @@ public class ApprovalService {
 
 	private Snapshot snapshot(Item item) {
 		return switch (item.type()) {
-			case "task" -> new Snapshot(task(item.refId()), null, null, null, null, null);
-			case "event" -> new Snapshot(null, event(item.refId()), null, null, null, null);
+			case "task" -> new Snapshot(task(item.refId()), null, null, null, null, null, null);
+			case "event" -> new Snapshot(null, event(item.refId()), null, null, null, null, null);
 			case "receipt" -> {
 				ReceiptStore.Row row = receipts.find(item.refId()).orElseThrow();
 				Boolean edited = jdbc.queryForObject("SELECT edited FROM receipts WHERE id = ?", Boolean.class,
 						item.refId());
-				yield new Snapshot(null, null, row.data(), row.status(), edited, null);
+				yield new Snapshot(null, null, row.data(), row.status(), edited, null, null);
 			}
 			case "category" -> new Snapshot(null, null, null, null, null, jdbc
-				.queryForObject("SELECT category FROM documents WHERE id = ?", String.class, item.documentId()));
-			default -> new Snapshot(null, null, null, null, null, null);
+				.queryForObject("SELECT category FROM documents WHERE id = ?", String.class, item.documentId()), null);
+			default -> new Snapshot(null, null, null, null, null, null, null);
 		};
 	}
 
@@ -361,9 +435,7 @@ public class ApprovalService {
 	}
 
 	private void updateEvent(long id, EventEdit e) {
-		jdbc.update("UPDATE events SET title = ?, start_at = ?, end_at = ?, all_day = ?, location = ?, note = ? "
-				+ "WHERE id = ?", e.title(), e.start(), e.end(), Boolean.TRUE.equals(e.allDay()), e.location(),
-				e.note(), id);
+		store.updateEvent(id, e.title(), e.start(), e.end(), Boolean.TRUE.equals(e.allDay()), e.location(), e.note());
 	}
 
 	private void updateReceipt(long id, ReceiptData d, boolean edited) {
@@ -421,6 +493,9 @@ public class ApprovalService {
 	// ---------------- 이력 문구 ----------------
 
 	private static String kind(String type, boolean rejected) {
+		if (type.equals("calendar") && !rejected) {
+			return "EVENT_GOOGLE_WRITE";
+		}
 		if (rejected) {
 			return type.toUpperCase(java.util.Locale.ROOT) + "_REJECTED";
 		}
@@ -439,6 +514,11 @@ public class ApprovalService {
 			case "event" -> "일정";
 			case "draft" -> "답장 초안";
 			case "receipt" -> "영수증";
+			case "calendar" -> "구글 캘린더 " + switch (calendar.write(item.refId()).op()) {
+				case "CREATE" -> "일정 추가";
+				case "UPDATE" -> "일정 수정";
+				default -> "일정 삭제";
+			};
 			default -> "분류";
 		};
 		String verb = switch (status) {
@@ -454,6 +534,7 @@ public class ApprovalService {
 		String title = switch (item.type()) {
 			case "task" -> task(item.refId()).title();
 			case "event" -> event(item.refId()).title();
+			case "calendar" -> calendar.event(item.refId()).title();
 			case "receipt" -> receipts.find(item.refId()).orElseThrow().data().vendor();
 			default -> jdbc.queryForObject("SELECT title FROM documents WHERE id = ?", String.class,
 					item.documentId());
@@ -462,14 +543,15 @@ public class ApprovalService {
 	}
 
 	private Item item(ResultSet rs, int index) throws SQLException {
-		return new Item(rs.getLong("id"), rs.getString("type"), rs.getLong("ref_id"), rs.getLong("document_id"),
+		return new Item(rs.getLong("id"), rs.getString("type"), rs.getLong("ref_id"),
+				rs.getObject("document_id", Long.class),
 				rs.getString("status"), rs.getString("autonomy"), rs.getString("body_final"),
 				rs.getString("suggested_category"), rs.getObject("created_at", OffsetDateTime.class));
 	}
 
 	private Action action(ResultSet rs, int index) throws SQLException {
 		return new Action(rs.getLong("id"), rs.getString("kind"), rs.getString("summary"), rs.getLong("approval_id"),
-				rs.getLong("document_id"), rs.getString("autonomy"),
+				rs.getObject("document_id", Long.class), rs.getString("autonomy"),
 				rs.getObject("executed_at", OffsetDateTime.class), rs.getObject("undone_at", OffsetDateTime.class));
 	}
 

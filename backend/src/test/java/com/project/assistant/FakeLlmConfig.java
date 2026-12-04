@@ -28,6 +28,12 @@ public class FakeLlmConfig {
 
 	@Bean
 	@Primary
+	FakeCalendarGateway fakeCalendarGateway() {
+		return new FakeCalendarGateway();
+	}
+
+	@Bean
+	@Primary
 	FakeEmbeddingGateway fakeEmbeddingGateway() {
 		return new FakeEmbeddingGateway();
 	}

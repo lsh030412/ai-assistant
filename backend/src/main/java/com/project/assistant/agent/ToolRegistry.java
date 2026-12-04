@@ -54,8 +54,11 @@ public class ToolRegistry {
 
 	private final JsonMapper json;
 
-	public ToolRegistry(JdbcTemplate jdbc, TransactionTemplate transaction, RagService rag, ApprovalService approvals,
+	private final ScheduleTools scheduleTools;
+
+	public ToolRegistry(ScheduleTools scheduleTools, JdbcTemplate jdbc, TransactionTemplate transaction, RagService rag, ApprovalService approvals,
 			LlmClient llm, JsonMapper json) {
+		this.scheduleTools = scheduleTools;
 		this.jdbc = jdbc;
 		this.transaction = transaction;
 		this.rag = rag;
@@ -72,6 +75,10 @@ public class ToolRegistry {
 			case "listUnansweredMails" -> listUnansweredMails();
 			case "createTask" -> createTask((String) args.get("title"), (String) args.get("due"));
 			case "createDraft" -> createDraft(args, earlier);
+			case "listEvents" -> scheduleTools.list(args);
+			case "createEvent" -> scheduleTools.create(args);
+			case "updateEvent" -> scheduleTools.update(args);
+			case "findFreeSlots" -> scheduleTools.freeSlots(args);
 			default -> throw new ToolException("쓸 수 없는 도구입니다: " + step.tool());
 		};
 	}
