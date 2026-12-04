@@ -24,7 +24,9 @@ class ModelRoutingApiTests extends ScheduleTestBase {
 	private JsonNode mail(String body) throws Exception {
 		llm.respondWith((system, user) -> RESULT);
 		localLlm.respondWith((system, user) -> RESULT);
-		String eml = "From: buyer@garam.example\r\nSubject: q-" + UUID.randomUUID()
+		// 제목은 메일마다 달라야 하지만, 숫자와 하이픈이 있으면 가끔 계좌번호 모양이 돼 민감으로 판정된다.
+		String unique = UUID.randomUUID().toString().replaceAll("[0-9-]", "");
+		String eml = "From: buyer@garam.example\r\nSubject: q-" + unique
 				+ "\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n" + body + "\r\n";
 		return uploadAndWait("q.eml", eml.getBytes(StandardCharsets.UTF_8));
 	}
