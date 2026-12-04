@@ -169,3 +169,13 @@ export function importIcs(file: File): Promise<IcsImportResult> {
   form.append('file', file);
   return request<IcsImportResult>('/api/calendar/import.ics', { method: 'POST', body: form });
 }
+
+export type Alert = components['schemas']['Alert'];
+export type Briefing = components['schemas']['Briefing'];
+
+export const listAlerts = (status: 'ACTIVE' | 'SNOOZED') =>
+  request<{ items: Alert[]; total: number }>(`/api/alerts?status=${status}`);
+export const snoozeAlert = (id: number, until: string) =>
+  request<Alert>(`/api/alerts/${id}/snooze`, sendJson('POST', { until }));
+export const scanAlerts = () => request<{ created: number }>('/api/alerts/scan', { method: 'POST' });
+export const getBriefing = () => request<Briefing>('/api/briefing/today');
