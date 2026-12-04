@@ -30,7 +30,7 @@ export default function Calendar() {
   const [view, setView] = useState<'month' | 'list'>('month');
   const [form, setForm] = useState<{ event: CalendarEvent | null; day: string; key: number } | null>(null);
   const [reload, setReload] = useState(0);
-  // 구글에 보낼 변경이 생길 때마다 올려서 안내를 새로 띄운다. 0이면 안내 없음.
+  // 구글에 못 올라간 저장이 생길 때마다 올려서 안내를 새로 띄운다. 0이면 안내 없음.
   const [unsent, setUnsent] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -59,11 +59,16 @@ export default function Calendar() {
   };
 
   const saved = (event: CalendarEvent | null) => {
-    // 저장한 일정, 또는 구글에 올라가 있던 일정의 삭제만 구글에 보낼 것이 있다.
-    if (event || (form?.event?.syncState && form.event.syncState !== 'LOCAL_ONLY')) setUnsent((n) => n + 1);
+    // 저장하면 서버가 구글에 바로 쓴다. 못 올라간 경우에만 안내한다.
+    const reached = event?.syncState === 'SYNCED';
+    setUnsent(event && !reached ? (n) => n + 1 : 0);
     setForm(null);
     const overlaps = event?.conflicts?.length ?? 0;
-    setMessage(overlaps > 0 ? `저장했습니다. 겹치는 일정이 ${overlaps}건 있습니다.` : null);
+    const notes = [
+      reached && '구글 캘린더에도 반영했습니다.',
+      overlaps > 0 && `겹치는 일정이 ${overlaps}건 있습니다.`,
+    ].filter(Boolean);
+    setMessage(notes.length > 0 ? `저장했습니다. ${notes.join(' ')}` : null);
     if (event) setMonth(dayOf(event.start).slice(0, 7));
     refresh();
   };

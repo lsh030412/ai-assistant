@@ -6,7 +6,7 @@ import GmailSettings from './GmailSettings';
 
 const KEYS = ['draft', 'receipt', 'task', 'event', 'category', 'googleCalendarWrite'] as const;
 
-const KEY_LABEL = { ...APPROVAL_TYPE_LABEL, googleCalendarWrite: '구글 캘린더 쓰기' };
+const KEY_LABEL = { ...APPROVAL_TYPE_LABEL, googleCalendarWrite: '구글 캘린더 쓰기 (.ics로 가져온 일정)' };
 
 const LEVEL_LABEL: Record<AutonomyLevel, string> = {
   APPROVAL: '승인해야 실행',

@@ -122,19 +122,18 @@ it('삭제는 한 번 더 눌러야 하고, 할 일은 완료 표시를 보낸�
   );
 });
 
-it('저장하면 구글에 아직 안 올라갔다고 알리고 그 자리에서 동기화한다', async () => {
+it('구글에 못 올라간 저장은 알리고 그 자리에서 다시 시도한다', async () => {
   const calls = mockServer();
   renderCalendar();
 
   fireEvent.click(await screen.findByRole('button', { name: `${day}에 일정 추가` }));
-  expect(screen.queryByText(/구글에는 아직 반영되지 않았습니다/)).toBeNull();
+  expect(screen.queryByText(/구글 캘린더에는 올리지 못했습니다/)).toBeNull();
   fireEvent.change(screen.getByLabelText('제목'), { target: { value: '새 회의' } });
   fireEvent.click(screen.getByRole('button', { name: '저장' }));
 
-  fireEvent.click(await screen.findByRole('button', { name: '지금 동기화' }));
+  fireEvent.click(await screen.findByRole('button', { name: '다시 시도' }));
 
-  expect(await screen.findByText(/동기화했습니다. 구글에 쓸 것 2건/)).toBeTruthy();
-  expect(screen.getByRole('link', { name: '승인함에서 승인해야 구글에 올라갑니다' })).toBeTruthy();
+  expect(await screen.findByText(/동기화했습니다. 구글에 보낸 것 2건/)).toBeTruthy();
   expect(calls.filter((c) => c.path === '/api/calendar/google/sync')).toHaveLength(1);
 });
 

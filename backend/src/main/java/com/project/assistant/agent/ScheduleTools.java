@@ -13,6 +13,7 @@ import java.util.Map;
 import org.springframework.stereotype.Component;
 
 import com.project.assistant.api.ScheduleDtos;
+import com.project.assistant.calendar.CalendarSync;
 import com.project.assistant.common.ApiException;
 import com.project.assistant.common.Zones;
 import com.project.assistant.schedule.EventRow;
@@ -22,7 +23,7 @@ import com.project.assistant.schedule.ScheduleStore;
 
 import tools.jackson.databind.JsonNode;
 
-/** 일정 도구 4개. 삭제와 초대는 없고, 구글에는 직접 쓰지 않는다(동기화와 자율 단계를 따른다). */
+/** 일정 도구 4개. 삭제와 초대는 없다. 계획을 승인한 추가·수정은 구글에도 바로 쓴다. */
 @Component
 class ScheduleTools {
 
@@ -34,7 +35,10 @@ class ScheduleTools {
 
 	private final ScheduleStore store;
 
-	ScheduleTools(ScheduleService schedule, ScheduleStore store) {
+	private final CalendarSync google;
+
+	ScheduleTools(ScheduleService schedule, ScheduleStore store, CalendarSync google) {
+		this.google = google;
 		this.schedule = schedule;
 		this.store = store;
 	}
@@ -123,6 +127,8 @@ class ScheduleTools {
 		catch (ApiException ex) {
 			throw new ToolException(ex.getMessage());
 		}
+		google.push(made.id());
+		made = store.event(made.id()).orElseThrow();
 		return events("일정을 추가했습니다." + warning(made), List.of(made));
 	}
 
@@ -158,6 +164,8 @@ class ScheduleTools {
 		catch (ApiException ex) {
 			throw new ToolException(ex.getMessage());
 		}
+		google.push(changed.id());
+		changed = store.event(changed.id()).orElseThrow();
 		return events("일정을 고쳤습니다." + warning(changed), List.of(changed));
 	}
 

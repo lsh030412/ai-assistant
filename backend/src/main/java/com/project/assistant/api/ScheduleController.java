@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.project.assistant.calendar.CalendarSync;
 import com.project.assistant.common.ApiException;
 import com.project.assistant.schedule.EventRow;
 import com.project.assistant.schedule.IcsService;
@@ -42,7 +43,10 @@ public class ScheduleController {
 
 	private final IcsService ics;
 
-	public ScheduleController(ScheduleService schedule, ScheduleStore store, IcsService ics) {
+	private final CalendarSync google;
+
+	public ScheduleController(ScheduleService schedule, ScheduleStore store, IcsService ics, CalendarSync google) {
+		this.google = google;
 		this.schedule = schedule;
 		this.store = store;
 		this.ics = ics;
@@ -60,17 +64,18 @@ public class ScheduleController {
 
 	@PostMapping("/api/events")
 	public ResponseEntity<ScheduleDtos.EventDto> createEvent(@RequestBody ScheduleService.EventInput body) {
-		return ResponseEntity.status(HttpStatus.CREATED).body(dto(schedule.create(body)));
+		return ResponseEntity.status(HttpStatus.CREATED).body(pushed(schedule.create(body).id()));
 	}
 
 	@PutMapping("/api/events/{id}")
 	public ScheduleDtos.EventDto updateEvent(@PathVariable long id, @RequestBody ScheduleService.EventInput body) {
-		return dto(schedule.update(id, body));
+		return pushed(schedule.update(id, body).id());
 	}
 
 	@DeleteMapping("/api/events/{id}")
 	public ResponseEntity<Void> deleteEvent(@PathVariable long id) {
 		schedule.delete(id);
+		google.push(id);
 		return ResponseEntity.noContent().build();
 	}
 
@@ -123,7 +128,10 @@ public class ScheduleController {
 		return ics.importCalendar(file.getBytes());
 	}
 
-	private ScheduleDtos.EventDto dto(EventRow event) {
+	/** 구글에 바로 쓴 뒤의 상태를 돌려준다. */
+	private ScheduleDtos.EventDto pushed(long id) {
+		google.push(id);
+		EventRow event = store.event(id).orElseThrow();
 		return ScheduleDtos.event(event, store.registeredEvents());
 	}
 

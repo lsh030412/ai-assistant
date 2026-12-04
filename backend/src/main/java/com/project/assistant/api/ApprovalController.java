@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.project.assistant.approval.ApprovalService;
 import com.project.assistant.approval.ApprovalService.Action;
 import com.project.assistant.approval.ApprovalService.Item;
+import com.project.assistant.calendar.CalendarSync;
 import com.project.assistant.calendar.CalendarWriter;
 import com.project.assistant.common.Zones;
 import com.project.assistant.document.Document;
@@ -54,8 +55,11 @@ public class ApprovalController {
 
 	private final ReceiptStore receipts;
 
+	private final CalendarSync google;
+
 	public ApprovalController(ApprovalService service, DocumentService documents, ScheduleStore schedule,
-			CalendarWriter calendar, ReceiptStore receipts) {
+			CalendarWriter calendar, ReceiptStore receipts, CalendarSync google) {
+		this.google = google;
 		this.service = service;
 		this.documents = documents;
 		this.schedule = schedule;
@@ -72,12 +76,12 @@ public class ApprovalController {
 
 	@PostMapping("/api/approvals/{id}/approve")
 	public ApprovalDto approve(@PathVariable long id) {
-		return dto(service.approve(id));
+		return dto(pushIfEvent(service.approve(id)));
 	}
 
 	@PostMapping("/api/approvals/{id}/edit")
 	public ApprovalDto edit(@PathVariable long id, @RequestBody ApprovalService.Edit body) {
-		return dto(service.edit(id, body));
+		return dto(pushIfEvent(service.edit(id, body)));
 	}
 
 	@PostMapping("/api/approvals/{id}/reject")
@@ -104,6 +108,15 @@ public class ApprovalController {
 	@PutMapping("/api/settings/autonomy")
 	public Map<String, String> updateAutonomy(@RequestBody Map<String, String> body) {
 		return service.updateAutonomy(body);
+	}
+
+	/** 사람이 승인한 일정은 구글에 다시 승인받지 않고 바로 쓴다. 자율 단계의 자동 승인은 여기를 지나지 않는다. */
+	private Item pushIfEvent(Item item) {
+		if (item.type().equals("event")) {
+			schedule.markDirect(item.refId());
+			google.push(item.refId());
+		}
+		return item;
 	}
 
 	private ApprovalDto dto(Item item) {

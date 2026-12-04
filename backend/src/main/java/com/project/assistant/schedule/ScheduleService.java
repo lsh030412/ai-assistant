@@ -13,7 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.project.assistant.common.ApiException;
 import com.project.assistant.common.Zones;
 
-/** 사용자가 직접 다루는 일정·할 일. 입력은 승인함을 거치지 않고, 어떤 작업도 구글에 바로 쓰지 않는다. */
+/** 사용자가 직접 다루는 일정·할 일. 입력은 승인함을 거치지 않는다. 구글 반영은 부른 쪽이 저장 뒤에 한다. */
 @Service
 public class ScheduleService {
 
@@ -51,6 +51,7 @@ public class ScheduleService {
 	public EventRow create(EventInput input) {
 		EventInput e = valid(input);
 		long id = store.insertEvent(e.title(), e.start(), e.end(), e.allDay(), e.location(), e.note(), "manual");
+		store.markDirect(id);
 		return event(id);
 	}
 
@@ -59,6 +60,7 @@ public class ScheduleService {
 		editable(id);
 		EventInput e = valid(input);
 		store.updateEvent(id, e.title(), e.start(), e.end(), e.allDay(), e.location(), e.note());
+		store.markDirect(id);
 		return event(id);
 	}
 
@@ -67,6 +69,7 @@ public class ScheduleService {
 		editable(id);
 		store.dropPendingWrites(id);
 		store.markDeleted(id);
+		store.markDirect(id);
 	}
 
 	public List<TaskRow> tasks(Boolean done) {

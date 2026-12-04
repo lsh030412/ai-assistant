@@ -74,6 +74,15 @@ public class ScheduleStore {
 				+ "dirty = (origin <> 'google') WHERE id = ?", title, start, end, allDay, location, note, id);
 	}
 
+	/** 사람이 직접 바꿨거나 승인한 일정. 구글에 쓸 때 승인을 다시 받지 않는다. */
+	public void markDirect(long eventId) {
+		jdbc.update("UPDATE events SET direct = TRUE WHERE id = ?", eventId);
+	}
+
+	public boolean isDirect(long eventId) {
+		return jdbc.queryForObject("SELECT direct FROM events WHERE id = ?", Boolean.class, eventId);
+	}
+
 	public void markDeleted(long eventId) {
 		jdbc.update("UPDATE events SET deleted_at = ?, dirty = TRUE WHERE id = ?", OffsetDateTime.now(), eventId);
 	}

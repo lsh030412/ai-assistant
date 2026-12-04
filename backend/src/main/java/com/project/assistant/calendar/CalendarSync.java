@@ -16,7 +16,10 @@ import com.project.assistant.common.Zones;
 import com.project.assistant.schedule.EventRow;
 import com.project.assistant.schedule.ScheduleStore;
 
-/** 수동 동기화. 구글의 변경을 가져온 뒤, 앱의 변경마다 구글 쓰기를 승인함에 올린다(자율 단계를 따른다). */
+/**
+ * 앱 → 구글: 사람이 직접 바꿨거나 승인한 일정은 저장 직후에 쓴다({@link #push}).
+ * 수동 동기화: 구글의 변경을 가져온 뒤, 남은 앱의 변경을 쓴다. 직접 바꾼 것이 아니면(.ics) 자율 단계를 따른다.
+ */
 @Service
 public class CalendarSync {
 
@@ -69,6 +72,44 @@ public class CalendarSync {
 		int exported = export();
 		account.synced(changes.syncToken());
 		return new Result(imported.imported(), exported, imported.skipped(), imported.removed());
+	}
+
+	/**
+	 * 사람이 직접 바꿨거나 승인한 일정 하나를 구글에 바로 쓴다. 일정을 저장한 트랜잭션이 끝난 뒤에 부른다.
+	 * 연결이 없거나 실패해도 저장은 그대로이고, 다음 동기화 때 다시 쓴다.
+	 */
+	public synchronized void push(long eventId) {
+		try {
+			if (!account.status().connected() || !store.isDirect(eventId)) {
+				return;
+			}
+			// 이전에 올려 둔 대기 항목은 지금 내용으로 대신한다.
+			store.dropPendingWrites(eventId);
+			store.eventsToExport()
+				.stream()
+				.filter(e -> e.id() == eventId)
+				.findFirst()
+				.ifPresent(this::writeNow);
+		}
+		catch (RuntimeException ex) {
+			log.warn("구글 캘린더 바로 쓰기 실패: {}", ex.getMessage());
+		}
+	}
+
+	/** 승인 없이 쓰고 이력에 남긴다(되돌릴 수 있다). 실패하면 대기 항목을 남기지 않아 다음 동기화 때 다시 쓴다. */
+	private void writeNow(EventRow event) {
+		long itemId = approvals.createCalendar(event.id(), op(event), event.googleEventId(), "NOTIFY");
+		try {
+			approvals.autoApprove(itemId, "NOTIFY");
+		}
+		catch (ApiException ex) {
+			store.dropPendingWrites(event.id());
+			log.warn("구글 캘린더 바로 쓰기 실패: {}", ex.getMessage());
+		}
+	}
+
+	private static String op(EventRow event) {
+		return event.deleted() ? "DELETE" : event.googleEventId() == null ? "CREATE" : "UPDATE";
 	}
 
 	private Imported apply(List<CalendarGateway.Remote> items) {
@@ -153,13 +194,17 @@ public class CalendarSync {
 	private int export() {
 		int count = 0;
 		for (EventRow event : store.eventsToExport()) {
-			String op = event.deleted() ? "DELETE" : event.googleEventId() == null ? "CREATE" : "UPDATE";
 			// 같은 일정의 대기 항목은 하나만. 대기 항목은 승인할 때의 내용을 쓰므로 그대로 두면 된다.
 			if (event.pendingWrite()) {
 				continue;
 			}
+			if (store.isDirect(event.id())) {
+				writeNow(event);
+				count++;
+				continue;
+			}
 			String level = approvals.autonomy().get("googleCalendarWrite");
-			long itemId = approvals.createCalendar(event.id(), op, event.googleEventId(), level);
+			long itemId = approvals.createCalendar(event.id(), op(event), event.googleEventId(), level);
 			count++;
 			if (!level.equals("APPROVAL")) {
 				try {
