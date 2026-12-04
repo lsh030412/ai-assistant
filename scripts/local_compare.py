@@ -1,4 +1,4 @@
-"""로컬 모델 후보 비교(S9-1·S9-6). 일회용 DB와 가상 샘플만 쓰고, 모두 이 컴퓨터에서 돈다.
+"""로컬 모델 후보와 클라우드 비교(S9-1·S9-6). 일회용 DB와 가상 샘플만 쓴다.
 
 준비:  docker run -d --name ctl-test-db -e POSTGRES_DB=ai_assistant -e POSTGRES_USER=ci \
            -e POSTGRES_PASSWORD=ci-throwaway -p 127.0.0.1:5434:5432 pgvector/pgvector:pg17
@@ -6,7 +6,8 @@
 실행:  python -X utf8 -B scripts/local_compare.py 결과.json 모델1 모델2 ...
 
 모델마다 DB를 비우고 모드를 local로 둔 뒤 같은 메일을 올려, 분류·답장 필요·할 일/일정 수·처리 시간을 잰다.
-정답은 sample-data/labels(에이전트가 만든 것, 사람 검수 아님). 클라우드는 부르지 않는다.
+정답은 sample-data/labels(에이전트가 만든 것, 사람 검수 아님).
+모델 이름에 cloud를 쓰면 같은 메일을 클라우드로 잰다(.env의 CLOUD_LLM_* 두 값만 넘긴다. 값은 출력하지 않는다).
 """
 import csv
 import json
@@ -17,15 +18,15 @@ import tempfile
 import time
 import urllib.request
 
-from rag_eval import BASE, ROOT, backend, call, psql, stop, upload
+from rag_eval import BASE, ROOT, backend, call, cloud_keys, psql, stop, upload
 
 # 분류가 고르게 섞이도록 고른 메일
 DOCS = ["m01", "m04", "m05", "m06", "m09", "m12", "m20", "m29"]
 PER_DOC_SECONDS = 900
 
 
-def set_local():
-    request = urllib.request.Request(BASE + "/api/settings/model", data=b'{"mode":"local"}',
+def set_mode(mode):
+    request = urllib.request.Request(BASE + "/api/settings/model", data=json.dumps({"mode": mode}).encode(),
                                      headers={"Content-Type": "application/json"}, method="PUT")
     with urllib.request.urlopen(request, timeout=60) as response:
         return json.load(response)
@@ -39,10 +40,13 @@ def labels(name):
 def run(model, workdir):
     psql("DROP SCHEMA public CASCADE; CREATE SCHEMA public")
     # 임베딩은 재지 않는다. 채팅 모델과 같이 올라가 메모리를 먹지 않게 클라우드 키 없이, 검색 색인은 실패해도 둔다.
-    process = backend({"LOCAL_LLM_MODEL": model}, workdir)
+    cloud = model == "cloud"
+    env = dict(cloud_keys(), OLLAMA_BASE_URL="http://127.0.0.1:9") if cloud else {"LOCAL_LLM_MODEL": model}
+    process = backend(env, workdir)
     results = []
     try:
-        assert set_local()["localAvailable"], model + " 모델이 없습니다."
+        settings = set_mode("cloud" if cloud else "local")
+        assert cloud or settings["localAvailable"], model + " 모델이 없습니다."
         expected = {row["doc_id"]: row for row in labels("documents.csv")}
         tasks = [row["doc_id"] for row in labels("tasks.csv")]
         events = [row["doc_id"] for row in labels("events.csv")]
@@ -69,7 +73,8 @@ def run(model, workdir):
             print(model, doc, row["status"], row["seconds"], "s", row["category"], row["category_ok"], flush=True)
     finally:
         stop(process)
-        subprocess.run(["ollama", "stop", model], capture_output=True)
+        if not cloud:
+            subprocess.run(["ollama", "stop", model], capture_output=True)
     return results
 
 
