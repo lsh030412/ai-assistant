@@ -576,7 +576,18 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 말투 규칙 목록 */
+        /**
+         * 말투 규칙 목록 (새 것부터)
+         * @description **만드는 때:** 답장 초안(draft)을 수정 후 승인(edit)했고 bodyFinal이 초안과 다를 때. 승인 응답을 기다리게 하지 않고 뒤에서 만들어 잠시 뒤 목록에 나온다.
+         *     모델에는 수정 전 글과 수정 후 글만 보낸다(번호 형태의 민감한 정보는 가림). 한 번에 최대 3개.
+         *     모델이 실패하면 규칙이 생기지 않는다(승인은 그대로 성공).
+         *     **버리는 것:** evidence가 수정 전·후 글 어디에도 없는 규칙, 이미 있는 것과 글·scope가 같은 규칙.
+         *     **새 규칙은 꺼진 상태(active=false)** 다. 사용자가 켜야 초안에 쓰인다.
+         *     **적용:** 켜진 규칙 중 scope가 없는 것과, scope의 거래처가 그 문서에 나오는 것(알려진 표기 기준, 서버가 고름). 새 것부터 최대 10개.
+         *     거래처별 규칙은 그 규칙을 만든 수정 후 글 하나를 말투 예시로 함께 쓴다(내용이 아니라 말투만 참고).
+         *     적용은 이후에 처리(업로드·다시 처리)하는 문서부터다. 이미 만든 초안은 바뀌지 않는다.
+         *     승인을 되돌려도 규칙은 남는다(필요 없으면 삭제).
+         */
         get: operations["getStyleRules"];
         put?: never;
         post?: never;
@@ -594,7 +605,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** 규칙 수정·활성/비활성 */
+        /**
+         * 규칙 수정·활성/비활성
+         * @description 보낸 항목만 바꾼다. text는 앞뒤 공백을 뺀 1~200자.
+         */
         put: operations["putStyleRulesById"];
         post?: never;
         /** 규칙 삭제 (이후 초안에 쓰이지 않음) */
@@ -1102,6 +1116,8 @@ export interface components {
             body: string;
             /** Format: date-time */
             createdAt: string;
+            /** @description 이 초안을 만들 때 적용한 규칙(그때의 모습. 나중에 고치거나 지워도 바뀌지 않음) */
+            appliedStyleRules?: components["schemas"]["StyleRule"][];
         };
         ReceiptUpdate: {
             vendor?: string;
@@ -1153,7 +1169,7 @@ export interface components {
             bodyOriginal?: string | null;
             /** @description draft 전용 */
             bodyFinal?: string | null;
-            /** @description 초안 생성에 적용된 말투 규칙 */
+            /** @description draft 전용. 초안 생성에 적용된 말투 규칙(ReplyDraft.appliedStyleRules와 같음) */
             appliedStyleRules?: components["schemas"]["StyleRule"][];
             receipt?: components["schemas"]["Receipt"];
             task?: components["schemas"]["Task"];
@@ -1330,6 +1346,13 @@ export interface components {
             /** @description 거래처별 규칙이면 거래처 이름 */
             scope?: string | null;
             active: boolean;
+            /** @description 규칙의 근거가 된 수정 전 또는 수정 후 글의 한 부분 */
+            evidence?: string | null;
+            /**
+             * Format: int64
+             * @description 초안을 고친 문서. 문서가 없어지면 null
+             */
+            sourceDocumentId?: number | null;
             /** Format: date-time */
             createdAt?: string;
         };
@@ -2224,6 +2247,24 @@ export interface operations {
                     "application/json": components["schemas"]["StyleRule"];
                 };
             };
+            /** @description `INVALID`. text와 active가 모두 없거나 text가 비었거나 200자 초과 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `NOT_FOUND` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     deleteStyleRulesById: {
@@ -2243,6 +2284,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description `NOT_FOUND` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
             };
         };
     };
