@@ -41,7 +41,7 @@ app:
   # 로컬 모델(Ollama). 민감한 자료와 local 모드에서 쓴다.
   local-llm:
     base-url: ${OLLAMA_BASE_URL:}
-    model: ${LOCAL_LLM_MODEL:exaone3.5:2.4b}
+    model: ${LOCAL_LLM_MODEL:qwen3:4b}
     keep-alive: 5m
     timeout-seconds: 600
   ocr:
