@@ -13,6 +13,7 @@ import { APPROVAL_STATUS_LABEL, APPROVAL_TYPE_LABEL } from './approvalLabels';
 import { dayOf, inputValue, timeLabel, toIso } from './calendarDates';
 import DiffView from './DiffView';
 import ReceiptCard from './ReceiptCard';
+import AppliedRules from './AppliedRules';
 import ReplyDraft from './ReplyDraft';
 
 type Props = { item: ApprovalItem; onDone: () => void };
@@ -108,6 +109,12 @@ export default function ApprovalCard({ item, onDone }: Props) {
       {item.type === 'draft' && (
         <>
           <p className="hint">승인해도 발송되지 않습니다.</p>
+          <AppliedRules rules={item.appliedStyleRules} />
+          {item.status === 'EDITED' && (
+            <p className="hint">
+              고친 내용에서 배운 말투 규칙은 잠시 뒤 <Link to="/style">말투 화면</Link>에 나옵니다.
+            </p>
+          )}
           {pending ? (
             <>
               <textarea aria-label="답장 본문" rows={6} value={body} onChange={(e) => setBody(e.target.value)} />

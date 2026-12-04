@@ -64,6 +64,9 @@ public class Document {
 
 	private OffsetDateTime draftCreatedAt;
 
+	/** 초안에 적용한 말투 규칙(JSON 배열) */
+	private String draftRules;
+
 	/** 처리한 모델의 위치(cloud, local) */
 	private String processedBy;
 
@@ -126,10 +129,11 @@ public class Document {
 	}
 
 	/** 답장 필요 여부와 초안. 초안은 어디로도 발송되지 않는다. */
-	public void storeReply(boolean needsReply, String draftBody, OffsetDateTime now) {
+	public void storeReply(boolean needsReply, String draftBody, String draftRules, OffsetDateTime now) {
 		this.needsReply = needsReply;
 		this.draftBody = draftBody;
 		this.draftCreatedAt = draftBody == null ? null : now;
+		this.draftRules = draftBody == null ? null : draftRules;
 	}
 
 	public Boolean getNeedsReply() {
@@ -138,6 +142,10 @@ public class Document {
 
 	public String getDraftBody() {
 		return draftBody;
+	}
+
+	public String getDraftRules() {
+		return draftRules;
 	}
 
 	public OffsetDateTime getDraftCreatedAt() {
@@ -161,6 +169,7 @@ public class Document {
 		this.needsReply = null;
 		this.draftBody = null;
 		this.draftCreatedAt = null;
+		this.draftRules = null;
 		this.status = DocumentStatus.UPLOADED;
 		this.updatedAt = now;
 	}
@@ -169,6 +178,7 @@ public class Document {
 		this.needsReply = null;
 		this.draftBody = null;
 		this.draftCreatedAt = null;
+		this.draftRules = null;
 		this.category = null;
 		this.confidence = null;
 		this.summary = null;
