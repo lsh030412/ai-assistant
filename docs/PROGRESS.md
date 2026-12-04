@@ -10,9 +10,9 @@
 
 ```
 단계: 6B
-다음 항목: S6B-3
-다음 담당: USER
-마지막 갱신: 2026-12-03 / 에이전트
+다음 항목: S6B-4
+다음 담당: 에이전트
+마지막 갱신: 2026-12-04 / 에이전트
 ```
 
 ---
@@ -134,8 +134,8 @@
 ## 단계 6B — 일정관리 · 캘린더 연동 (F10)
 
 - [x] **S6B-1** `[USER]` 같은 Google Cloud 프로젝트에서 Calendar API 활성화, 동의 화면에 `calendar.events` 범위 추가, 테스트 계정에 **"테스트용" 보조 캘린더** 생성 후 ID를 `.env`에 기록, 기존 Gmail 승인이 있으면 재동의 — 증거: USER가 2026-12-03에 설정했다고 알려 줌(에이전트가 대신 기록): Calendar API 사용, `calendar.events` 범위, 테스트 계정의 "테스트용" 캘린더, ID를 `.env`에 입력. **에이전트는 확인하지 않음.** 캘린더용 리디렉션 URI와 재동의는 6B에서 연결하며 확인
-- [x] **S6B-2** `[CTL]` 계약에서 `/api/events`, `/api/tasks`, `/api/calendar/*`(free-slots, google status·connect·sync, ics) 확정, 일정 항목의 source·근거·외부 ID·동기화 상태 필드 정의, 지시 작성 — 증거: PR #26 (미병합) 계약 0.8.0, `docs/agents/steps/step6b.md`. 린트 오류 0, 프론트 린트·테스트·빌드 통과
-- [ ] **S6B-3** `[USER]` 계약 승인·병합 — 증거: ___
+- [x] **S6B-2** `[CTL]` 계약에서 `/api/events`, `/api/tasks`, `/api/calendar/*`(free-slots, google status·connect·sync, ics) 확정, 일정 항목의 source·근거·외부 ID·동기화 상태 필드 정의, 지시 작성 — 증거: PR #26 병합(9e42982) 계약 0.8.0, `docs/agents/steps/step6b.md`. 린트 오류 0, 프론트 린트·테스트·빌드 통과
+- [x] **S6B-3** `[USER]` 계약 승인·병합 — 증거: PR #26 병합(9e42982), USER가 "병합해"로 승인(2026-12-04). 캘린더 리디렉션 URI가 등록된 것도 USER가 화면 캡처로 알려 줌
 - [ ] **S6B-4** `[BE]` Event·Task CRUD, 충돌 감지·빈 시간, 플래너 일정 도구 추가, GoogleCalendarAdapter(전용 캘린더만·참석자/초대 미사용·중복 방지·증분 동기화), 자율 단계·ActionLog 연결(구글 undo), .ics 내보내기·가져오기, **초대 메일이 나가지 않음을 테스트로 확인** — 증거: PR #___ / CI ___
 - [ ] **S6B-5** `[FE]` Calendar 화면(월간·목록, 직접 추가·수정·삭제, AI 추출 배지·근거 링크, 충돌 경고), 할 일 목록, 구글 연결·동기화 UI, .ics 버튼 — 증거: PR #___ / CI ___
 - [ ] **S6B-6** `[CTL]` 검토 + 테스트 캘린더 밖을 건드리지 않는지, 중복 일정이 생기지 않는지, 일정 추출 정확도 측정 — 증거: ___
