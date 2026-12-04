@@ -179,3 +179,10 @@ export const snoozeAlert = (id: number, until: string) =>
   request<Alert>(`/api/alerts/${id}/snooze`, sendJson('POST', { until }));
 export const scanAlerts = () => request<{ created: number }>('/api/alerts/scan', { method: 'POST' });
 export const getBriefing = () => request<Briefing>('/api/briefing/today');
+
+export type StyleRule = components['schemas']['StyleRule'];
+
+export const listStyleRules = () => request<{ items: StyleRule[]; total: number }>('/api/style-rules');
+export const updateStyleRule = (id: number, change: { text?: string; active?: boolean }) =>
+  request<StyleRule>(`/api/style-rules/${id}`, sendJson('PUT', change));
+export const deleteStyleRule = (id: number) => request<void>(`/api/style-rules/${id}`, { method: 'DELETE' });

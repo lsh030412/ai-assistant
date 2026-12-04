@@ -7,8 +7,8 @@ import Calendar from './pages/Calendar';
 import DocumentDetail from './pages/DocumentDetail';
 import HealthStatus from './pages/HealthStatus';
 import Inbox from './pages/Inbox';
-import Placeholder from './pages/Placeholder';
 import Settings from './pages/Settings';
+import Style from './pages/Style';
 
 const pages = [
   { path: '/', title: 'Inbox' },
@@ -17,6 +17,7 @@ const pages = [
   { path: '/agent', title: 'Agent' },
   { path: '/calendar', title: 'Calendar' },
   { path: '/alerts', title: 'Alerts' },
+  { path: '/style', title: '말투' },
   { path: '/settings', title: 'Settings' },
 ];
 
@@ -33,16 +34,12 @@ export default function App() {
       <main>
         <Routes>
           <Route path="/" element={<Inbox />} />
-          {pages
-            .filter(({ path }) => !['/', '/approvals', '/ask', '/agent', '/calendar', '/alerts', '/settings'].includes(path))
-            .map(({ path, title }) => (
-              <Route key={path} path={path} element={<Placeholder title={title} />} />
-            ))}
           <Route path="/approvals" element={<Approvals />} />
           <Route path="/ask" element={<Ask />} />
           <Route path="/agent" element={<Agent />} />
           <Route path="/calendar" element={<Calendar />} />
           <Route path="/alerts" element={<Alerts />} />
+          <Route path="/style" element={<Style />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/documents/:id" element={<DocumentDetail />} />
           <Route path="*" element={<h1>페이지를 찾을 수 없습니다</h1>} />

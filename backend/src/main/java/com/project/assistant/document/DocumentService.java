@@ -30,6 +30,7 @@ import com.project.assistant.memory.MemoryIndexer;
 import com.project.assistant.ocr.OcrException;
 import com.project.assistant.ocr.OcrService;
 import com.project.assistant.receipt.ReceiptStore;
+import com.project.assistant.style.StyleStore;
 import com.project.assistant.understanding.ExtractionStore;
 import com.project.assistant.understanding.Understanding;
 import com.project.assistant.understanding.UnderstandingService;
@@ -77,10 +78,13 @@ public class DocumentService implements SmartInitializingSingleton {
 		return thread;
 	});
 
+	private final StyleStore styles;
+
 	public DocumentService(DocumentRepository repository, OriginalFileStore store, UploadAdapter uploadAdapter,
 			UnderstandingService understanding, ExtractionStore extractions, JsonMapper json,
 			OcrService ocr, ReceiptStore receipts, ApprovalService approvals, TransactionTemplate transaction,
-			MemoryIndexer memory) {
+			MemoryIndexer memory, StyleStore styles) {
+		this.styles = styles;
 		this.memory = memory;
 		this.approvals = approvals;
 		this.transaction = transaction;
@@ -214,18 +218,29 @@ public class DocumentService implements SmartInitializingSingleton {
 			repository.save(document);
 			return;
 		}
-		Understanding result = understanding.understand(document, document.getRawText());
+		boolean replyable = replyable(document);
+		StyleStore.Applied style = styles.applicable(replyable
+				? document.getTitle() + "\n" + document.getSender() + "\n" + document.getRawText() : "");
+		if (!replyable) {
+			style = new StyleStore.Applied(List.of(), "");
+		}
+		Understanding result = understanding.understand(document, document.getRawText(), style.section());
+		String appliedRules = style.rules().isEmpty() ? null : json.writeValueAsString(style.rules());
 		OffsetDateTime now = OffsetDateTime.now();
 		// 추출 결과, 문서 상태, 승인 항목은 함께 저장되거나 함께 취소된다.
-		transaction.executeWithoutResult(status -> store(document, result, now));
+		transaction.executeWithoutResult(status -> store(document, result, appliedRules, now));
 	}
 
-	private void store(Document document, Understanding result, OffsetDateTime now) {
+	private static boolean replyable(Document document) {
+		return document.getFileType() == FileType.EML || document.getFileType() == FileType.KAKAO_TXT;
+	}
+
+	private void store(Document document, Understanding result, String appliedRules, OffsetDateTime now) {
 		extractions.replace(document.getId(), result, now);
 		document.storeUnderstanding(result.category(), result.confidence(), result.summary(),
 				warningsJson(result.warnings()), understanding.location(), now);
-		boolean replyable = document.getFileType() == FileType.EML || document.getFileType() == FileType.KAKAO_TXT;
-		document.storeReply(replyable && result.needsReply(), replyable ? result.replyDraft() : null, now);
+		boolean replyable = replyable(document);
+		document.storeReply(replyable && result.needsReply(), replyable ? result.replyDraft() : null, appliedRules, now);
 		receipts.save(document.getId(), document.getFileType() == FileType.IMAGE ? result.receipt() : null);
 		document.markReady(now);
 		approvals.createFor(repository.saveAndFlush(document));
@@ -236,6 +251,15 @@ public class DocumentService implements SmartInitializingSingleton {
 			return null;
 		}
 		return json.writeValueAsString(warnings);
+	}
+
+	/** 초안을 만들 때 적용한 말투 규칙 */
+	public List<StyleStore.Rule> styleRulesOf(Document document) {
+		if (document.getDraftRules() == null) {
+			return List.of();
+		}
+		return json.readValue(document.getDraftRules(), new TypeReference<List<StyleStore.Rule>>() {
+		});
 	}
 
 	/** 저장된 warnings(JSON)를 목록으로 돌려준다. */

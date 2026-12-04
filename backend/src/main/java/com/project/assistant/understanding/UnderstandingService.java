@@ -70,7 +70,8 @@ public class UnderstandingService {
 		return client.location();
 	}
 
-	public Understanding understand(Document document, String rawText) throws UnderstandingException {
+	public Understanding understand(Document document, String rawText, String styleSection)
+			throws UnderstandingException {
 		List<Warning> warnings = new ArrayList<>();
 		String text = rawText;
 		if (text.length() > maxInputChars) {
@@ -79,7 +80,7 @@ public class UnderstandingService {
 		}
 		EvidenceMatcher evidence = new EvidenceMatcher(text, evidenceSimilarity);
 		OffsetDateTime base = document.getReceivedAt() != null ? document.getReceivedAt() : document.getCreatedAt();
-		String system = PromptBuilder.system(store.knownCompanies(KNOWN_COMPANIES_IN_PROMPT));
+		String system = PromptBuilder.system(store.knownCompanies(KNOWN_COMPANIES_IN_PROMPT)) + styleSection;
 		String model = client.model();
 
 		String firstUser = PromptBuilder.user(document.getFileType(), base, document.getTitle(), document.getSender(),

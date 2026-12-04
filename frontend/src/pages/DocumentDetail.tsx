@@ -10,6 +10,7 @@ import {
 import { APPROVAL_STATUS_LABEL } from './approvalLabels';
 import RawText from './RawText';
 import ReceiptCard from './ReceiptCard';
+import AppliedRules from './AppliedRules';
 import ReplyDraft from './ReplyDraft';
 import './Inbox.css';
 import './DocumentDetail.css';
@@ -187,6 +188,7 @@ function DocumentDetail({ id }: { id: string }) {
 
           {doc.receiptId != null && <ReceiptCard receiptId={doc.receiptId} documentId={doc.id} />}
           {doc.draft && <ReplyDraft body={doc.draft.body} />}
+          <AppliedRules rules={doc.draft?.appliedStyleRules} />
 
           <section aria-label="할 일">
             <h2>할 일</h2>

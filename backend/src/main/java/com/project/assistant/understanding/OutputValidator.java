@@ -19,6 +19,7 @@ import com.project.assistant.understanding.Understanding.CompanyItem;
 import com.project.assistant.understanding.Understanding.EventItem;
 import com.project.assistant.understanding.Understanding.TaskItem;
 
+import com.project.assistant.common.Sensitive;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -38,8 +39,6 @@ final class OutputValidator {
 	private static final int MAX_TITLE = 200;
 
 	/** 주민번호, 카드번호, 계좌번호 모양 (전화번호 010-… 은 두 번째 묶음이 4자리라 계좌 모양에서 뺀다) */
-	private static final Pattern SENSITIVE = Pattern.compile("\\b\\d{6}-\\d{7}\\b|\\b\\d{4}(-\\d{4}){3}\\b"
-			+ "|\\b(?!01\\d-)\\d{2,6}-\\d{2,6}-\\d{2,8}(?<!\\d{4}-\\d{2}-\\d{2})\\b");
 
 	/** 모델이 다른 분류도 그럴듯하다고 했을 때 확신도의 상한. 확인 필요 기준(0.7)보다 낮다. */
 	static final float AMBIGUOUS_CONFIDENCE = 0.65f;
@@ -137,7 +136,7 @@ final class OutputValidator {
 			warnings.add(new Warning("draft", "답장이 필요해 보이지만 초안을 만들지 못했습니다."));
 			return null;
 		}
-		String masked = SENSITIVE.matcher(draft.strip()).replaceAll("[확인 필요]");
+		String masked = Sensitive.mask(draft.strip());
 		if (!masked.equals(draft.strip())) {
 			warnings.add(new Warning("draft", "초안에서 번호 형태의 민감한 정보를 가렸습니다."));
 		}

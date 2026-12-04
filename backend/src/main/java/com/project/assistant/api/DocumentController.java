@@ -25,6 +25,7 @@ import com.project.assistant.document.DocumentService;
 import com.project.assistant.document.DocumentStatus;
 import com.project.assistant.document.Warning;
 import com.project.assistant.receipt.ReceiptStore;
+import com.project.assistant.style.StyleStore;
 import com.project.assistant.understanding.ExtractionStore;
 
 import java.io.IOException;
@@ -76,7 +77,7 @@ public class DocumentController {
 	}
 
 	/** 계약의 ReplyDraft */
-	public record DraftDto(String body, OffsetDateTime createdAt) {
+	public record DraftDto(String body, OffsetDateTime createdAt, List<StyleStore.Rule> appliedStyleRules) {
 	}
 
 	@PostMapping(path = "/api/uploads", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -113,7 +114,7 @@ public class DocumentController {
 				d.getTitle(), kst(d.getReceivedAt()), d.getStatus(), d.getCategory(), d.getConfidence(),
 				kst(d.getCreatedAt()), d.getSender(), d.getSummary(), d.getRawText(), d.getStoredPath() != null,
 				d.getProcessedBy(), d.getFailureReason(), tasks, events, entities, service.warningsOf(d), d.getNeedsReply(),
-				d.getDraftBody() == null ? null : new DraftDto(d.getDraftBody(), kst(d.getDraftCreatedAt())),
+				d.getDraftBody() == null ? null : new DraftDto(d.getDraftBody(), kst(d.getDraftCreatedAt()), service.styleRulesOf(d)),
 				receipts.idByDocument(id).orElse(null));
 	}
 

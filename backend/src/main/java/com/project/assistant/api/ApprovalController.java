@@ -22,6 +22,8 @@ import com.project.assistant.document.Document;
 import com.project.assistant.document.DocumentService;
 import com.project.assistant.receipt.ReceiptStore;
 import com.project.assistant.schedule.ScheduleStore;
+import com.project.assistant.style.StyleLearner;
+import com.project.assistant.style.StyleStore;
 
 /** 계약의 approvals 태그와 자율 단계 설정. 발송 경로는 없다. */
 @RestController
@@ -31,7 +33,8 @@ public class ApprovalController {
 	public record ApprovalDto(long id, String type, String status, String autonomy, Long documentId, String title,
 			OffsetDateTime createdAt, String bodyOriginal, String bodyFinal, ReceiptController.ReceiptDto receipt,
 			ScheduleDtos.TaskDto task, ScheduleDtos.EventDto event, String calendarOp,
-			String suggestedCategory, String category, Float confidence, String evidence) {
+			String suggestedCategory, String category, Float confidence, String evidence,
+			List<StyleStore.Rule> appliedStyleRules) {
 	}
 
 	public record ApprovalList(List<ApprovalDto> items, long total) {
@@ -57,8 +60,11 @@ public class ApprovalController {
 
 	private final CalendarSync google;
 
+	private final StyleLearner learner;
+
 	public ApprovalController(ApprovalService service, DocumentService documents, ScheduleStore schedule,
-			CalendarWriter calendar, ReceiptStore receipts, CalendarSync google) {
+			CalendarWriter calendar, ReceiptStore receipts, CalendarSync google, StyleLearner learner) {
+		this.learner = learner;
 		this.google = google;
 		this.service = service;
 		this.documents = documents;
@@ -81,7 +87,12 @@ public class ApprovalController {
 
 	@PostMapping("/api/approvals/{id}/edit")
 	public ApprovalDto edit(@PathVariable long id, @RequestBody ApprovalService.Edit body) {
-		return dto(pushIfEvent(service.edit(id, body)));
+		Item item = pushIfEvent(service.edit(id, body));
+		// 사람이 초안을 고쳤으면 어떻게 고쳤는지에서 말투 규칙을 뽑는다.
+		if (item.type().equals("draft")) {
+			learner.learnLater(item.documentId(), documents.get(item.documentId()).getDraftBody(), item.bodyFinal());
+		}
+		return dto(item);
 	}
 
 	@PostMapping("/api/approvals/{id}/reject")
@@ -123,6 +134,7 @@ public class ApprovalController {
 		// 구글 쓰기 항목은 문서에 속하지 않는다.
 		Document document = item.documentId() == null ? null : documents.get(item.documentId());
 		String bodyOriginal = null;
+		List<StyleStore.Rule> styleRules = null;
 		ReceiptController.ReceiptDto receipt = null;
 		ScheduleDtos.TaskDto task = null;
 		ScheduleDtos.EventDto event = null;
@@ -131,7 +143,10 @@ public class ApprovalController {
 		Float confidence = null;
 		String evidence = null;
 		switch (item.type()) {
-			case "draft" -> bodyOriginal = document.getDraftBody();
+			case "draft" -> {
+				bodyOriginal = document.getDraftBody();
+				styleRules = documents.styleRulesOf(document);
+			}
 			case "receipt" -> receipt = receipts.find(item.refId()).map(ReceiptController::dto).orElse(null);
 			case "task" -> {
 				task = schedule.task(item.refId()).map(ScheduleDtos::task).orElse(null);
@@ -154,7 +169,8 @@ public class ApprovalController {
 		}
 		return new ApprovalDto(item.id(), item.type(), item.status(), item.autonomy(), item.documentId(),
 				service.title(item), kst(item.createdAt()), bodyOriginal, item.bodyFinal(), receipt, task, event,
-				calendarOp, item.suggestedCategory(), category, confidence, evidence);
+				calendarOp, item.suggestedCategory(), category, confidence, evidence,
+				styleRules);
 	}
 
 	private static ActionDto dto(Action a) {
