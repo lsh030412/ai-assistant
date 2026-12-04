@@ -12,6 +12,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
+import com.project.assistant.llm.LlmLogStore;
+import com.project.assistant.llm.ModelSettings;
+
 /** OCR은 유료이므로 같은 이미지는 저장해 둔 결과를 쓴다. 일시 오류만 다시 시도한다. */
 @Service
 public class OcrService {
@@ -26,8 +29,15 @@ public class OcrService {
 
 	private final long backoffMs;
 
-	public OcrService(OcrGateway gateway, JdbcTemplate jdbc, @Value("${app.ocr.max-attempts}") int maxAttempts,
+	private final ModelSettings settings;
+
+	private final LlmLogStore logs;
+
+	public OcrService(OcrGateway gateway, JdbcTemplate jdbc, ModelSettings settings, LlmLogStore logs,
+			@Value("${app.ocr.max-attempts}") int maxAttempts,
 			@Value("${app.ocr.retry-backoff-ms}") long backoffMs) {
+		this.settings = settings;
+		this.logs = logs;
 		this.gateway = gateway;
 		this.jdbc = jdbc;
 		this.maxAttempts = Math.max(1, maxAttempts);
@@ -40,14 +50,20 @@ public class OcrService {
 		if (!cached.isEmpty()) {
 			return cached.get(0);
 		}
+		// 로컬 모드에서는 이미지를 밖으로 보내지 않는다.
+		if (settings.mode().equals("local")) {
+			throw new OcrException("로컬 모드에서는 이미지 글자를 읽지 않습니다(외부 OCR을 쓰기 때문). 모드를 바꾸고 다시 처리하세요.", false);
+		}
 		for (int attempt = 1;; attempt++) {
 			try {
 				String text = gateway.read(image, format);
+				logs.add("cloud", "clova-ocr", "ocr", 0, true);
 				jdbc.update("INSERT INTO ocr_cache (content_hash, text, created_at) VALUES (?, ?, ?) "
 						+ "ON CONFLICT (content_hash) DO NOTHING", hash, text, OffsetDateTime.now());
 				return text;
 			}
 			catch (OcrException ex) {
+				logs.add("cloud", "clova-ocr", "ocr", 0, false);
 				if (!ex.isRetryable() || attempt >= maxAttempts) {
 					throw ex;
 				}

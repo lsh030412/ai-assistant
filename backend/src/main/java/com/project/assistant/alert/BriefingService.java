@@ -130,7 +130,7 @@ public class BriefingService {
 	/** 모델이 안 되면 null. 실패한 것은 저장하지 않아 다음에 다시 시도한다. */
 	private String write(LocalDate today, String hash, String input) {
 		try {
-			String text = json.readTree(llm.complete(SYSTEM, input)).path("text").asString("").strip();
+			String text = json.readTree(llm.complete("briefing", SYSTEM, input)).path("text").asString("").strip();
 			if (text.isEmpty() || text.length() > MAX_TEXT) {
 				return null;
 			}

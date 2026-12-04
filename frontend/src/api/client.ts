@@ -186,3 +186,11 @@ export const listStyleRules = () => request<{ items: StyleRule[]; total: number 
 export const updateStyleRule = (id: number, change: { text?: string; active?: boolean }) =>
   request<StyleRule>(`/api/style-rules/${id}`, sendJson('PUT', change));
 export const deleteStyleRule = (id: number) => request<void>(`/api/style-rules/${id}`, { method: 'DELETE' });
+
+export type ModelSettings = components['schemas']['ModelSettings'];
+export type LlmCallLog = components['schemas']['LlmCallLog'];
+
+export const getModelSettings = () => request<ModelSettings>('/api/settings/model');
+export const updateModelSettings = (mode: ModelSettings['mode']) =>
+  request<ModelSettings>('/api/settings/model', sendJson('PUT', { mode }));
+export const listLlmLogs = () => request<{ items: LlmCallLog[]; total: number }>('/api/llm-logs');

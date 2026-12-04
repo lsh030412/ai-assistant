@@ -46,6 +46,9 @@ abstract class ApiTestSupport {
 	FakeOcrGateway ocr;
 
 	@Autowired
+	FakeLocalLlmGateway localLlm;
+
+	@Autowired
 	FakeEmbeddingGateway embeddings;
 
 	@Autowired
@@ -61,6 +64,9 @@ abstract class ApiTestSupport {
 	@BeforeEach
 	void resetFakeModel() {
 		llm.reset();
+		localLlm.reset();
+		// 기존 테스트는 샘플을 모두 가짜 클라우드로 보낸다. 선택 규칙은 ModelRoutingApiTests가 본다.
+		jdbc.update("UPDATE model_settings SET mode = 'cloud'");
 		jdbc.update("DELETE FROM llm_cache");
 		ocr.reset();
 		embeddings.reset();

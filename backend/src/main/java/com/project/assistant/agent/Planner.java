@@ -87,7 +87,7 @@ public class Planner {
 		String user = dates(LocalDate.now(Zones.KST)) + "명령: " + command;
 		JsonNode reply;
 		try {
-			reply = json.readTree(llm.complete(SYSTEM, user));
+			reply = json.readTree(llm.complete("plan", SYSTEM, user));
 		}
 		catch (LlmException ex) {
 			throw unavailable(ex.getMessage());

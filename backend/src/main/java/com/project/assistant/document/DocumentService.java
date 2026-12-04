@@ -18,6 +18,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.project.assistant.llm.LlmClient;
 import com.project.assistant.approval.ApprovalService;
 
 import com.project.assistant.common.ApiException;
@@ -224,21 +225,23 @@ public class DocumentService implements SmartInitializingSingleton {
 		if (!replyable) {
 			style = new StyleStore.Applied(List.of(), "");
 		}
-		Understanding result = understanding.understand(document, document.getRawText(), style.section());
+		LlmClient.Route route = understanding.route(document, document.getRawText(), style.section());
+		Understanding result = understanding.understand(document, document.getRawText(), style.section(), route);
 		String appliedRules = style.rules().isEmpty() ? null : json.writeValueAsString(style.rules());
 		OffsetDateTime now = OffsetDateTime.now();
 		// 추출 결과, 문서 상태, 승인 항목은 함께 저장되거나 함께 취소된다.
-		transaction.executeWithoutResult(status -> store(document, result, appliedRules, now));
+		transaction.executeWithoutResult(status -> store(document, result, appliedRules, route.location(), now));
 	}
 
 	private static boolean replyable(Document document) {
 		return document.getFileType() == FileType.EML || document.getFileType() == FileType.KAKAO_TXT;
 	}
 
-	private void store(Document document, Understanding result, String appliedRules, OffsetDateTime now) {
+	private void store(Document document, Understanding result, String appliedRules, String location,
+			OffsetDateTime now) {
 		extractions.replace(document.getId(), result, now);
 		document.storeUnderstanding(result.category(), result.confidence(), result.summary(),
-				warningsJson(result.warnings()), understanding.location(), now);
+				warningsJson(result.warnings()), location, now);
 		boolean replyable = replyable(document);
 		document.storeReply(replyable && result.needsReply(), replyable ? result.replyDraft() : null, appliedRules, now);
 		receipts.save(document.getId(), document.getFileType() == FileType.IMAGE ? result.receipt() : null);

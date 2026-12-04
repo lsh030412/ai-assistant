@@ -7,6 +7,7 @@ import Calendar from './pages/Calendar';
 import DocumentDetail from './pages/DocumentDetail';
 import HealthStatus from './pages/HealthStatus';
 import Inbox from './pages/Inbox';
+import Logs from './pages/Logs';
 import Settings from './pages/Settings';
 import Style from './pages/Style';
 
@@ -18,6 +19,7 @@ const pages = [
   { path: '/calendar', title: 'Calendar' },
   { path: '/alerts', title: 'Alerts' },
   { path: '/style', title: '말투' },
+  { path: '/logs', title: '전송 로그' },
   { path: '/settings', title: 'Settings' },
 ];
 
@@ -40,6 +42,7 @@ export default function App() {
           <Route path="/calendar" element={<Calendar />} />
           <Route path="/alerts" element={<Alerts />} />
           <Route path="/style" element={<Style />} />
+          <Route path="/logs" element={<Logs />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/documents/:id" element={<DocumentDetail />} />
           <Route path="*" element={<h1>페이지를 찾을 수 없습니다</h1>} />
