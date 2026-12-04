@@ -21,6 +21,12 @@ export default function HealthStatus() {
     };
   }, [attempt]);
 
+  useEffect(() => {
+    if (state.kind !== 'error') return;
+    const timer = setTimeout(() => setAttempt((n) => n + 1), 10_000);
+    return () => clearTimeout(timer);
+  }, [state]);
+
   if (state.kind === 'loading') return <p role="status">서버 상태 확인 중…</p>;
   if (state.kind === 'ok') return <p role="status">서버 상태: {state.status}</p>;
   return (

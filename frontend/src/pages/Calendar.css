@@ -3,11 +3,63 @@
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
 }
 
-.calendar-bar [aria-pressed='true'] {
-  font-weight: bold;
+.calendar-month {
+  min-width: 130px;
+  font-size: 20px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.segment {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 14px;
+  background: #e5e8eb;
+}
+
+.segment button {
+  min-height: 38px;
+  background: transparent;
+  color: var(--sub);
+}
+
+.segment button[aria-pressed='true'] {
+  background: #fff;
+  color: var(--text);
+}
+
+.calendar-add {
+  margin-left: auto;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  margin-left: 8px;
+  border-radius: 3px;
+}
+
+.dot-manual {
+  background: var(--blue);
+}
+
+.dot-ai {
+  background: var(--amber);
+}
+
+.dot-google {
+  background: var(--green);
 }
 
 .month {
@@ -16,60 +68,170 @@
   border-collapse: collapse;
 }
 
-.month th,
-.month td {
-  border: 1px solid #cbd5e1;
-  vertical-align: top;
-  padding: 4px;
+.month th {
+  padding: 6px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  text-align: center;
+}
+
+.month th:first-child,
+.month td:first-child .day {
+  color: var(--red-strong);
+}
+
+.month th:last-child,
+.month td:last-child .day {
+  color: var(--blue-strong);
 }
 
 .month td {
-  height: 84px;
+  height: 112px;
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
   cursor: pointer;
+}
+
+.month td + td {
+  border-left: 1px solid #f2f4f6;
+}
+
+.month td:hover {
+  background: #f9fafb;
 }
 
 .month .other-month {
-  background: #f1f5f9;
+  opacity: 0.4;
 }
 
 .month .day {
-  border: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
   background: none;
-  cursor: pointer;
+  font-size: 14px;
 }
 
-.month .today {
-  font-weight: bold;
-  text-decoration: underline;
+.month .today,
+.month td:first-child .today,
+.month td:last-child .today {
+  background: var(--blue);
+  color: #fff;
 }
 
 .month .chip {
   display: block;
   width: 100%;
-  margin-top: 2px;
+  margin-top: 3px;
+  padding: 3px 6px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--blue-soft);
+  color: var(--blue-strong);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
   text-align: left;
-  font-size: 0.8em;
-  overflow-wrap: anywhere;
-  cursor: pointer;
+}
+
+.month .chip-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.month .chip-ai {
+  background: var(--amber-soft);
+  color: var(--amber-strong);
+}
+
+.month .chip-google {
+  background: var(--green-soft);
+  color: var(--green-strong);
+}
+
+.month .chip .badge {
+  margin-left: 4px;
+  padding: 0 4px;
+  font-size: 10px;
+}
+
+.event-list,
+.task-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.event-list li,
+.task-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid #f2f4f6;
+}
+
+.event-list button,
+.task-list button {
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+.event-list button,
+.task-list li > button:first-of-type {
+  margin-left: auto;
 }
 
 .event-form {
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  padding: 0 12px;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
+  padding: 6px 20px 16px;
+  border-radius: var(--radius-card);
+  background: #fff;
 }
 
 .task-add {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
+  margin-bottom: 8px;
 }
 
-.task-list li {
-  margin-bottom: 4px;
+.task-add input:first-child {
+  flex: 1;
+  min-width: 180px;
 }
 
 .task-done {
+  color: var(--sub);
   text-decoration: line-through;
-  color: #555;
+}
+
+@media (max-width: 860px) {
+  .month td {
+    height: 76px;
+    padding: 4px 1px;
+  }
+
+  .month .chip {
+    padding: 1px 2px;
+    font-size: 10px;
+  }
+
+  .month .chip-text {
+    text-overflow: clip;
+  }
+
+  .month .chip .badge {
+    display: none;
+  }
+
+  .calendar-add {
+    margin-left: 0;
+  }
 }

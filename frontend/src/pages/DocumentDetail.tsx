@@ -12,6 +12,7 @@ import RawText from './RawText';
 import ReceiptCard from './ReceiptCard';
 import AppliedRules from './AppliedRules';
 import ReplyDraft from './ReplyDraft';
+import { friendlyFailure } from './failureMessage';
 import './Inbox.css';
 import './DocumentDetail.css';
 
@@ -132,7 +133,7 @@ function DocumentDetail({ id }: { id: string }) {
           </button>
         )}
         <p>
-          <Link to="/">Inbox로 돌아가기</Link>
+          <Link to="/inbox">받은 자료로 돌아가기</Link>
         </p>
       </div>
     );
@@ -147,8 +148,8 @@ function DocumentDetail({ id }: { id: string }) {
 
   return (
     <article className="detail">
-      <p>
-        <Link to="/">← Inbox</Link>
+      <p className="back">
+        <Link to="/inbox">← 받은 자료</Link>
       </p>
       <h1>{doc.title ?? doc.originalFilename ?? `문서 ${doc.id}`}</h1>
       <p className="detail-meta">
@@ -162,7 +163,17 @@ function DocumentDetail({ id }: { id: string }) {
 
       {doc.status === 'FAILED' && (
         <div role="alert">
-          <p>처리하지 못했습니다: {doc.failureReason ?? '알 수 없는 사유'}</p>
+          {doc.failureReason && friendlyFailure(doc.failureReason) ? (
+            <>
+              <p>{friendlyFailure(doc.failureReason)}</p>
+              <details>
+                <summary>자세한 사유</summary>
+                <p>{doc.failureReason}</p>
+              </details>
+            </>
+          ) : (
+            <p>처리하지 못했습니다: {doc.failureReason ?? '알 수 없는 사유'}</p>
+          )}
           <button type="button" onClick={() => void reprocess()}>
             다시 처리
           </button>
@@ -195,7 +206,7 @@ function DocumentDetail({ id }: { id: string }) {
             {tasks.length === 0 ? (
               <p>뽑힌 할 일이 없습니다.</p>
             ) : (
-              <ul>
+              <ul className="rows">
                 {tasks.map((task) => (
                   <li key={task.id}>
                     {task.title}
@@ -212,7 +223,7 @@ function DocumentDetail({ id }: { id: string }) {
             {events.length === 0 ? (
               <p>뽑힌 일정이 없습니다.</p>
             ) : (
-              <ul>
+              <ul className="rows">
                 {events.map((event) => (
                   <li key={event.id}>
                     {event.title} — {formatDateTime(event.start, event.allDay)}
@@ -231,7 +242,7 @@ function DocumentDetail({ id }: { id: string }) {
             {entities.length === 0 ? (
               <p>뽑힌 항목이 없습니다.</p>
             ) : (
-              <ul>
+              <ul className="rows">
                 {entities.map((entity) => (
                   <li key={entity.id}>
                     [{ENTITY_TYPE_LABEL[entity.type] ?? entity.type}] {entity.name}

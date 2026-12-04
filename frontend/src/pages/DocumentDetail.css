@@ -1,5 +1,16 @@
+.back {
+  margin: 0 0 8px;
+}
+
 .detail-meta {
-  color: #555;
+  margin-top: -12px;
+  color: var(--sub);
+}
+
+.detail > [role='alert'] {
+  padding: 20px;
+  border-radius: var(--radius-card);
+  background: var(--red-soft);
 }
 
 .detail dl {
@@ -8,45 +19,113 @@
   gap: 4px 12px;
 }
 
-.evidence {
-  margin: 2px 0 0;
-  padding-left: 8px;
-  border-left: 3px solid #cbd5e1;
-  color: #475569;
-  font-size: 0.9em;
-}
-
 .raw-text {
   white-space: pre-wrap;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  padding: 8px;
+  background: #f9fafb;
+  border-radius: var(--radius);
+  padding: 14px;
   max-height: 24em;
   overflow: auto;
 }
 
 .warnings {
-  color: #92400e;
+  color: var(--amber-strong);
 }
 
-.receipt img {
-  max-width: min(360px, 100%);
-  border: 1px solid #e2e8f0;
+.receipt {
+  display: grid;
+  grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+  gap: 0 24px;
+  align-items: start;
 }
 
-.receipt label {
-  display: flex;
-  gap: 8px;
-  margin: 6px 0;
+.receipt h2 {
+  grid-column: 1 / -1;
+}
+
+.receipt > p {
+  grid-column: 1 / -1;
+}
+
+.receipt-photo img {
+  display: block;
+  width: 100%;
+  max-height: 560px;
+  object-fit: contain;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.receipt form > label {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 10px;
+  font-size: 13px;
+}
+
+.receipt form > label input {
+  width: 100%;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.receipt form > label input[type='number'] {
+  font-size: 26px;
+  font-weight: 800;
+}
+
+.receipt fieldset {
+  min-width: 0;
+  margin: 0 0 10px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
 }
 
 .receipt .warned {
-  background: #fef3c7;
+  background: var(--amber-soft);
+}
+
+.receipt label.warned {
+  padding: 8px;
+  border-radius: var(--radius);
 }
 
 .receipt-item {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 0.8fr) minmax(0, 1fr) auto;
   gap: 6px;
   margin-bottom: 6px;
+}
+
+.receipt-item input {
+  width: 100%;
+  min-width: 0;
+}
+
+.receipt-item button {
+  padding: 0 12px;
+}
+
+.receipt-head {
+  color: var(--sub);
+  font-size: 12px;
+}
+
+.receipt-submit {
+  width: 100%;
+  min-height: 52px;
+  font-size: 16px;
+}
+
+@media (max-width: 860px) {
+  .receipt {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .receipt-photo img {
+    max-height: 360px;
+    margin-bottom: 14px;
+  }
 }

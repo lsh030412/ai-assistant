@@ -94,7 +94,7 @@ export default function Alerts() {
 
   return (
     <div className="detail">
-      <h1>Alerts</h1>
+      <h1>알림</h1>
 
       <section aria-label="오늘 브리핑">
         <h2>오늘 브리핑{briefing && ` · ${briefing.date}`}</h2>
@@ -121,11 +121,11 @@ export default function Alerts() {
         {message && <p role="status">{message}</p>}
         {error && <p role="alert">{error}</p>}
         {alerts?.length === 0 && <p>지금 챙길 알림이 없습니다.</p>}
-        <ol>
+        <ol className="rows">
           {alerts?.map((alert) => (
             <li key={alert.id}>
               <p>
-                <span className="badge">{KIND_LABEL[alert.kind]}</span> <strong>{alert.title}</strong>
+                <span className="chip chip-amber">{KIND_LABEL[alert.kind]}</span> <strong>{alert.title}</strong>
               </p>
               <p className="hint">{alert.detail}</p>
               <p>
@@ -155,7 +155,7 @@ export default function Alerts() {
       {snoozed.length > 0 && (
         <section aria-label="미룬 알림">
           <h2>미룬 알림</h2>
-          <ul>
+          <ul className="rows">
             {snoozed.map((alert) => (
               <li key={alert.id}>
                 {alert.title}

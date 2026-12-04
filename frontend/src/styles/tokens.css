@@ -1,0 +1,21 @@
+:root {
+  --bg: #f2f4f6;
+  --card: #ffffff;
+  --text: #191f28;
+  --sub: #6b7684;
+  --line: #e5e8eb;
+  --blue: #3182f6;
+  --blue-strong: #1b64da;
+  --blue-soft: #e8f3ff;
+  --red: #f04452;
+  --red-strong: #c9202f;
+  --red-soft: #feecee;
+  --green: #03b26c;
+  --green-strong: #027a49;
+  --green-soft: #e3f7ee;
+  --amber: #f59f00;
+  --amber-strong: #8f5b00;
+  --amber-soft: #fff4dd;
+  --radius-card: 20px;
+  --radius: 12px;
+}

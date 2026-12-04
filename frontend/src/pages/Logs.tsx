@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
+import { RefreshCwIcon } from 'lucide-react';
 import { listLlmLogs, type LlmCallLog } from '../api/client';
-import './Inbox.css';
-import './DocumentDetail.css';
+import './Logs.css';
 
 const PURPOSE: Record<LlmCallLog['purpose'], string> = {
   understanding: '문서 이해',
@@ -14,7 +14,14 @@ const PURPOSE: Record<LlmCallLog['purpose'], string> = {
   ocr: '이미지 글자 읽기',
 };
 
-const when = (iso: string) => new Date(iso).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
+const when = (iso: string) => new Date(iso).toLocaleString('ko-KR', {
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    timeZone: 'Asia/Seoul',
+  });
 
 /** 모델·OCR 호출 기록. 보내거나 받은 내용은 저장하지 않는다. */
 export default function Logs() {
@@ -39,44 +46,81 @@ export default function Logs() {
     };
   }, [reload]);
 
+  const items = logs?.items ?? [];
+  const stats = [
+    { name: '외부로 보냄', value: items.filter((log) => log.model === 'cloud').length },
+    { name: '여기서 처리', value: items.filter((log) => log.model !== 'cloud').length },
+    { name: '실패한 호출', value: items.filter((log) => !log.success).length },
+  ];
+
   return (
-    <div className="detail">
-      <h1>전송 로그</h1>
-      <p className="hint">호출마다 한 줄씩 남깁니다. 보내거나 받은 내용은 저장하지 않습니다.</p>
-      <button type="button" onClick={() => setReload((n) => n + 1)}>
-        새로 고침
-      </button>
+    <div className="logs">
+      <div className="page-head">
+        <div>
+          <h1>전송 로그</h1>
+          <p className="hint">호출마다 한 줄씩 남겨요. 보내거나 받은 내용은 저장하지 않아요.</p>
+        </div>
+        <button type="button" onClick={() => setReload((n) => n + 1)}>
+          <RefreshCwIcon size={16} aria-hidden="true" /> 새로 고침
+        </button>
+      </div>
       {error && <p role="alert">{error}</p>}
+      {!logs && !error && <p role="status">로그를 불러오는 중…</p>}
       {logs && (
-        <p>
-          전체 {logs.total}건{logs.total > logs.items.length && ` (최근 ${logs.items.length}건 표시)`}
-        </p>
-      )}
-      {logs && logs.items.length > 0 && (
-        <table>
-          <thead>
-            <tr>
-              <th>시각</th>
-              <th>간 곳</th>
-              <th>모델</th>
-              <th>용도</th>
-              <th>가림</th>
-              <th>결과</th>
-            </tr>
-          </thead>
-          <tbody>
-            {logs.items.map((log) => (
-              <tr key={log.id}>
-                <td>{when(log.at)}</td>
-                <td>{log.model === 'cloud' ? '외부' : '이 컴퓨터'}</td>
-                <td>{log.modelName}</td>
-                <td>{PURPOSE[log.purpose]}</td>
-                <td>{log.masked ? `${log.maskedCount}개` : '없음'}</td>
-                <td>{log.success ? '성공' : '실패'}</td>
-              </tr>
+        <>
+          <div className="log-stats">
+            {stats.map((stat) => (
+              <div key={stat.name} className="card">
+                <span className="hint">{stat.name}</span>
+                <strong>{stat.value}건</strong>
+              </div>
             ))}
-          </tbody>
-        </table>
+          </div>
+          <section aria-label="호출 기록">
+            <p className="hint">
+              전체 {logs.total}건{logs.total > logs.items.length && ` (최근 ${logs.items.length}건 표시)`}
+            </p>
+            {items.length === 0 && <p className="empty">아직 호출한 기록이 없어요.</p>}
+            {items.length > 0 && (
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>시각</th>
+                      <th>간 곳</th>
+                      <th>용도</th>
+                      <th>모델</th>
+                      <th>가림</th>
+                      <th>결과</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {items.map((log) => (
+                      <tr key={log.id}>
+                        <td className="nowrap">{when(log.at)}</td>
+                        <td>
+                          <span className={log.model === 'cloud' ? 'chip chip-amber' : 'chip chip-green'}>
+                            {log.model === 'cloud' ? '외부' : '이 컴퓨터'}
+                          </span>
+                        </td>
+                        <td>
+                          <strong>{PURPOSE[log.purpose]}</strong>
+                        </td>
+                        <td className="hint">{log.modelName}</td>
+                        <td>{log.masked ? <span className="chip chip-blue">{log.maskedCount}개</span> : '없음'}</td>
+                        <td>
+                          <span className={log.success ? 'chip chip-green' : 'chip chip-red'}>
+                            {log.success ? '성공' : '실패'}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </>
       )}
     </div>
   );

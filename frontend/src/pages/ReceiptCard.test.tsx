@@ -37,6 +37,24 @@ it('원본 이미지와 필드를 보이고 경고가 있는 필드를 표시한
   expect(screen.queryByRole('button', { name: /발송|보내기|등록/ })).toBeNull();
 });
 
+it('할인 줄(음수 단가)이 있어도 경비로 등록할 수 있다', async () => {
+  const discounted = {
+    ...receipt,
+    total: 3000,
+    items: [
+      { name: '헛개차', quantity: 2, price: 2500 },
+      { name: '상품 할인', quantity: 1, price: -2000 },
+    ],
+    warnings: [],
+  };
+  vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(Response.json(discounted))));
+  const onRegister = vi.fn(() => Promise.resolve());
+  render(<ReceiptCard receiptId={5} documentId={9} onRegister={onRegister} />);
+
+  fireEvent.click(await screen.findByRole('button', { name: '경비로 등록' }));
+  expect(onRegister).toHaveBeenCalledTimes(1);
+});
+
 it('고쳐서 저장하면 전체 필드를 PUT으로 보내고 경고를 갱신한다', async () => {
   const fetchMock = vi.fn((_input: RequestInfo | URL, init?: RequestInit) =>
     Promise.resolve(

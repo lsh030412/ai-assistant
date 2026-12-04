@@ -109,9 +109,11 @@ export default function ReceiptCard({ receiptId, documentId, onRegister }: Props
   );
 
   return (
-    <section aria-label="영수증" className="receipt">
+    <section aria-label="영수증" className="receipt plain">
       <h2>영수증</h2>
-      <img src={originalUrl(documentId)} alt="영수증 원본" />
+      <a href={originalUrl(documentId)} target="_blank" rel="noreferrer" className="receipt-photo">
+        <img src={originalUrl(documentId)} alt="영수증 원본" />
+      </a>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -122,7 +124,12 @@ export default function ReceiptCard({ receiptId, documentId, onRegister }: Props
         {field('date', '날짜', 'date')}
         {field('total', '합계(원)', 'number')}
         <fieldset className={warned.has('items') ? 'warned' : undefined}>
-          <legend>품목 (이름 · 수량 · 단가)</legend>
+          <legend>품목</legend>
+          <div className="receipt-item receipt-head" aria-hidden="true">
+            <span>이름</span>
+            <span>수량</span>
+            <span>단가</span>
+          </div>
           {form.items.map((item, index) => (
             <div key={index} className="receipt-item">
               <input
@@ -160,6 +167,11 @@ export default function ReceiptCard({ receiptId, documentId, onRegister }: Props
             </button>
           )}
         </fieldset>
+        {(receipt.warnings ?? []).length === 0 && !changed && (
+          <p>
+            <span className="chip chip-green">품목 합과 합계가 같아요</span>
+          </p>
+        )}
         {(receipt.warnings ?? []).length > 0 && (
           <ul className="warnings" aria-label="영수증 경고">
             {(receipt.warnings ?? []).map((warning, index) => (
@@ -168,8 +180,8 @@ export default function ReceiptCard({ receiptId, documentId, onRegister }: Props
           </ul>
         )}
         {editable && (
-          <button type="submit" disabled={saving}>
-            {!onRegister ? '저장' : changed ? '수정 후 승인(경비 등록)' : '승인(경비 등록)'}
+          <button type="submit" className="receipt-submit" disabled={saving}>
+            {!onRegister ? '저장' : changed ? '고친 값으로 경비 등록' : '경비로 등록'}
           </button>
         )}
         {message && <p role="status">{message}</p>}

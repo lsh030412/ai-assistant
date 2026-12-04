@@ -1,0 +1,49 @@
+.month-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.month-picker strong {
+  min-width: 120px;
+  font-size: 18px;
+  text-align: center;
+}
+
+.expense-stats {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.expense-stats section {
+  display: grid;
+  align-content: start;
+  margin: 0;
+}
+
+.expense-stats strong {
+  font-size: 32px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.expense-list .amount {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.expense-list td.amount {
+  font-weight: 800;
+}
+
+.expense-list .nowrap {
+  white-space: nowrap;
+}
+
+@media (max-width: 860px) {
+  .expense-stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

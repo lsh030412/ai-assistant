@@ -75,6 +75,7 @@ export const needsCheck = (confidence: number | null | undefined) =>
 export type Receipt = components['schemas']['Receipt'];
 export type ReceiptUpdate = components['schemas']['ReceiptUpdate'];
 
+export const listReceipts = () => request<{ items: Receipt[]; total: number }>('/api/receipts');
 export const getReceipt = (id: number) => request<Receipt>(`/api/receipts/${id}`);
 
 /** 영수증 필드를 통째로 바꾼다. */

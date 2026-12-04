@@ -5,16 +5,11 @@
   margin-bottom: 12px;
 }
 
-.tabs [aria-selected='true'] {
-  font-weight: bold;
-  border-bottom: 3px solid #2563eb;
-}
-
 .approval {
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  padding: 4px 12px;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
+  padding: 8px 22px 16px;
+  border-radius: var(--radius-card);
+  background: #fff;
 }
 
 .approval textarea {

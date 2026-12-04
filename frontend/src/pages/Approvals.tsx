@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { listActions, listApprovals, undoAction, type ActionLog, type ApprovalItem } from '../api/client';
 import ApprovalCard from './ApprovalCard';
 import './Inbox.css';
@@ -21,7 +22,9 @@ const formatTime = (iso: string) =>
 /** 승인함: 대기 항목을 확인해 처리하고, 실행 이력에서 되돌린다. */
 export default function Approvals() {
   const [data, setData] = useState<{ items: ApprovalItem[]; actions: ActionLog[] } | null>(null);
-  const [tab, setTab] = useState<TabKey>('draft');
+  const [params] = useSearchParams();
+  // 홈에서 넘어오면 해당 탭을 연다. 모르는 값은 무시한다.
+  const [tab, setTab] = useState<TabKey>(() => TABS.find((t) => t.key === params.get('tab'))?.key ?? 'draft');
   const [reload, setReload] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [undoError, setUndoError] = useState<string | null>(null);
@@ -65,7 +68,7 @@ export default function Approvals() {
 
   return (
     <div className="detail">
-      <h1>Approvals</h1>
+      <h1>승인</h1>
       {error && (
         <div role="alert">
           <p>{error}</p>
@@ -84,7 +87,7 @@ export default function Approvals() {
               </button>
             ))}
           </div>
-          <section aria-label="대기 중">
+          <section aria-label="대기 중" className="plain">
             {pending.length === 0 && <p>대기 중인 항목이 없습니다.</p>}
             {pending.map((item) => (
               <ApprovalCard key={`${item.id}-${item.status}`} item={item} onDone={refresh} />

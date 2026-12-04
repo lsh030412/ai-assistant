@@ -6,6 +6,7 @@ import EventForm from './EventForm';
 import SyncButton from './SyncButton';
 import SyncNotice from './SyncNotice';
 import TaskList from './TaskList';
+import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react';
 import './Inbox.css';
 import './DocumentDetail.css';
 import './Calendar.css';
@@ -97,21 +98,21 @@ export default function Calendar() {
 
   return (
     <div className="detail">
-      <h1>Calendar</h1>
+      <h1>일정</h1>
       <div className="calendar-bar">
         <button type="button" aria-label="이전 달" onClick={() => setMonth(addMonths(month, -1))}>
-          ‹
+          <ChevronLeftIcon size={18} aria-hidden="true" />
         </button>
-        <strong>
+        <strong className="calendar-month">
           {year}년 {Number(monthNumber)}월
         </strong>
         <button type="button" aria-label="다음 달" onClick={() => setMonth(addMonths(month, 1))}>
-          ›
+          <ChevronRightIcon size={18} aria-hidden="true" />
         </button>
         <button type="button" onClick={() => setMonth(today().slice(0, 7))}>
           오늘
         </button>
-        <span role="group" aria-label="보기">
+        <span role="group" aria-label="보기" className="segment">
           <button type="button" aria-pressed={view === 'month'} onClick={() => setView('month')}>
             월간
           </button>
@@ -119,7 +120,7 @@ export default function Calendar() {
             목록
           </button>
         </span>
-        <button type="button" onClick={() => open(null, today())}>
+        <button type="button" className="btn-primary calendar-add" onClick={() => open(null, today())}>
           일정 추가
         </button>
         <SyncButton onSynced={refresh} />
@@ -141,6 +142,11 @@ export default function Calendar() {
       )}
 
       {events && view === 'month' && (
+        <section aria-label="월간 달력">
+        <p className="legend hint">
+          <span className="dot dot-manual" /> 직접 입력 <span className="dot dot-ai" /> AI가 찾음{' '}
+          <span className="dot dot-google" /> 구글
+        </p>
         <table className="month">
           <thead>
             <tr>
@@ -163,13 +169,16 @@ export default function Calendar() {
                         <button
                           type="button"
                           key={event.id}
-                          className="chip"
+                          className={`chip chip-${event.origin}`}
+                          title={event.title}
                           onClick={(click) => {
                             click.stopPropagation();
                             open(event, day);
                           }}
                         >
-                          {event.allDay ? event.title : `${event.start.slice(11, 16)} ${event.title}`}
+                          <span className="chip-text">
+                            {event.allDay ? event.title : `${event.start.slice(11, 16)} ${event.title}`}
+                          </span>
                           <Badges event={event} />
                         </button>
                       ))}
@@ -179,12 +188,13 @@ export default function Calendar() {
             ))}
           </tbody>
         </table>
+        </section>
       )}
 
       {events && view === 'list' && (
         <section aria-label="일정 목록">
           {listed.length === 0 && <p>이 달의 일정이 없습니다.</p>}
-          <ul>
+          <ul className="event-list">
             {listed.map((event) => (
               <li key={event.id}>
                 {dayOf(event.start)} {timeLabel(event)} · {event.title}
