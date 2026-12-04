@@ -12,6 +12,8 @@ Java 17, Spring Boot 4.2.0, Gradle wrapper.
 | `DB_USER` | DB 사용자 |
 | `DB_PASSWORD` | DB 비밀번호 |
 
+기능별로 더 필요한 값(없으면 그 기능만 실패하거나 꺼진다): `CLOUD_LLM_API_KEY`, `CLOUD_LLM_MODEL`, `OLLAMA_BASE_URL`, `LOCAL_LLM_MODEL`, `OCR_API_KEY`, `OCR_INVOKE_URL`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GCAL_CALENDAR_ID`, `UPLOAD_DIR`. 아래 단계 1 설명은 처음 만든 부분의 메모다. 전체 구조는 `docs/개발정리서.md`.
+
 ## 실행 (PowerShell, `backend/`에서)
 
 DB 컨테이너(`docker-compose.yml`)가 떠 있어야 한다. 비밀번호는 화면과 명령 기록에 남지 않게 입력받는다. `Read-Host` 줄은 한 줄씩 실행한다(한꺼번에 붙여 넣으면 다음 명령이 입력값으로 들어갈 수 있다).
