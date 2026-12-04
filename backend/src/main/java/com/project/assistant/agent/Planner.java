@@ -1,5 +1,6 @@
 package com.project.assistant.agent;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.time.format.TextStyle;
@@ -8,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -49,7 +51,7 @@ public class Planner {
 			- 명령에 필요한 단계만 만든다. 최대 6단계. 명령에 없는 일을 더하지 않는다.
 			- createTask는 사용자가 할 일을 만들라고 한 경우에만 쓴다. due는 명령에 날짜가 있을 때만 넣는다.
 			- 일정을 잡거나 바꾸라고 한 경우에만 createEvent·updateEvent를 쓴다. 날짜를 알 수 없으면 steps를 비우고 message에 묻는다.
-			- "다음 주 화요일"처럼 말한 날짜는 오늘 날짜로 계산한다. 주는 월요일에 시작한다.
+			- "다음 주 화요일"처럼 말한 날짜는 직접 계산하지 말고 [이번 주]·[다음 주] 날짜표에서 그 요일의 날짜를 고른다. 주는 월요일에 시작한다.
 			- message와 인자는 한국어로 쓴다.
 			아래 형식의 JSON만 출력한다.
 			{"steps": [{"tool": "listUnansweredMails", "args": {}}, {"tool": "createDraft", "args": {"fromStep": 1}}], "message": null}
@@ -67,10 +69,22 @@ public class Planner {
 		this.json = json;
 	}
 
+	/** 요일 계산을 모델에 맡기면 틀리므로 이번 주·다음 주(월요일 시작) 날짜표를 함께 준다. */
+	static String dates(LocalDate today) {
+		LocalDate monday = today.with(DayOfWeek.MONDAY);
+		return "오늘: " + day(today) + "\n[이번 주] " + week(monday) + "\n[다음 주] " + week(monday.plusWeeks(1)) + "\n";
+	}
+
+	private static String week(LocalDate monday) {
+		return monday.datesUntil(monday.plusWeeks(1)).map(Planner::day).collect(Collectors.joining(", "));
+	}
+
+	private static String day(LocalDate date) {
+		return date + "(" + date.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.KOREAN) + ")";
+	}
+
 	Draft plan(String command) {
-		LocalDate today = LocalDate.now(Zones.KST);
-		String user = "오늘: " + today + " (" + today.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.KOREAN)
-				+ ")\n명령: " + command;
+		String user = dates(LocalDate.now(Zones.KST)) + "명령: " + command;
 		JsonNode reply;
 		try {
 			reply = json.readTree(llm.complete(SYSTEM, user));
