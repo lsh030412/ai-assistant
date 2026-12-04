@@ -55,19 +55,25 @@ export default function UploadBox({ onUploaded }: { onUploaded: () => void }) {
           void upload(Array.from(event.dataTransfer.files));
         }}
       >
-        <UploadIcon size={24} aria-hidden="true" />
-        <p>여기에 파일을 끌어다 놓거나 선택하세요.</p>
+        <span className="drop-icon">
+          <UploadIcon size={22} aria-hidden="true" />
+        </span>
+        <p className="drop-title">파일을 끌어다 놓으세요</p>
         <p className="hint">메일(.eml), 카카오톡(.txt), 이미지(.png, .jpg), PDF, CSV · 파일당 최대 10MB</p>
-        <input
-          type="file"
-          multiple
-          accept={ACCEPT}
-          aria-label="파일 선택"
-          onChange={(event) => {
-            void upload(Array.from(event.target.files ?? []));
-            event.target.value = '';
-          }}
-        />
+        <label className="drop-button">
+          파일 선택
+          <input
+            type="file"
+            className="visually-hidden"
+            multiple
+            accept={ACCEPT}
+            aria-label="파일 선택"
+            onChange={(event) => {
+              void upload(Array.from(event.target.files ?? []));
+              event.target.value = '';
+            }}
+          />
+        </label>
       </div>
       {uploading > 0 && <p role="status">올리는 중… ({uploading}개 남음)</p>}
       {failures.length > 0 && (

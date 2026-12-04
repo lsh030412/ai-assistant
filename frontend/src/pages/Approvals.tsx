@@ -87,7 +87,7 @@ export default function Approvals() {
               </button>
             ))}
           </div>
-          <section aria-label="대기 중">
+          <section aria-label="대기 중" className="plain">
             {pending.length === 0 && <p>대기 중인 항목이 없습니다.</p>}
             {pending.map((item) => (
               <ApprovalCard key={`${item.id}-${item.status}`} item={item} onDone={refresh} />

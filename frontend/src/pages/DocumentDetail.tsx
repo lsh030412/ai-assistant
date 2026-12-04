@@ -12,6 +12,7 @@ import RawText from './RawText';
 import ReceiptCard from './ReceiptCard';
 import AppliedRules from './AppliedRules';
 import ReplyDraft from './ReplyDraft';
+import { friendlyFailure } from './failureMessage';
 import './Inbox.css';
 import './DocumentDetail.css';
 
@@ -162,7 +163,17 @@ function DocumentDetail({ id }: { id: string }) {
 
       {doc.status === 'FAILED' && (
         <div role="alert">
-          <p>처리하지 못했습니다: {doc.failureReason ?? '알 수 없는 사유'}</p>
+          {doc.failureReason && friendlyFailure(doc.failureReason) ? (
+            <>
+              <p>{friendlyFailure(doc.failureReason)}</p>
+              <details>
+                <summary>자세한 사유</summary>
+                <p>{doc.failureReason}</p>
+              </details>
+            </>
+          ) : (
+            <p>처리하지 못했습니다: {doc.failureReason ?? '알 수 없는 사유'}</p>
+          )}
           <button type="button" onClick={() => void reprocess()}>
             다시 처리
           </button>

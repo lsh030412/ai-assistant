@@ -225,7 +225,7 @@ export default function ApprovalCard({ item, onDone }: Props) {
       {pending && (
         <p>
           {item.type !== 'receipt' && (
-            <button type="button" disabled={busy} onClick={() => void approve()}>
+            <button type="button" className="btn-primary" disabled={busy} onClick={() => void approve()}>
               {changed ? '수정 후 승인' : '승인'}
             </button>
           )}{' '}

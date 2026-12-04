@@ -180,7 +180,7 @@ it('끌어다 놓은 파일도 올린다', async () => {
   renderInbox();
   await screen.findByText(/아직 올린 문서가 없습니다/);
 
-  const zone = screen.getByText(/끌어다 놓거나/).closest('div') as HTMLElement;
+  const zone = screen.getByText(/끌어다 놓으세요/).closest('div') as HTMLElement;
   fireEvent.drop(zone, { dataTransfer: { files: [new File(['a'], 'a.csv'), new File(['b'], 'b.csv')] } });
 
   await waitFor(() => {

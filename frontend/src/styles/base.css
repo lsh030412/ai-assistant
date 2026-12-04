@@ -208,3 +208,31 @@ input[type='file']::file-selector-button {
   background: var(--amber-soft);
   color: var(--amber-strong);
 }
+
+main section.plain {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.page-head h1 {
+  margin-bottom: 4px;
+}
+
+.empty {
+  color: var(--sub);
+  text-align: center;
+  padding: 24px 0;
+}
+
+button svg {
+  vertical-align: -3px;
+}

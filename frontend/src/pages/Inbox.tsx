@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
+import { FileTextIcon, ImageIcon, MailIcon, MessageSquareIcon, TableIcon } from 'lucide-react';
 import {
   listDocuments,
   needsCheck,
@@ -34,6 +35,23 @@ type ListState =
 
 function inFlight(status: DocumentStatus) {
   return status === 'UPLOADED' || status === 'PROCESSING';
+}
+
+const FILE_ICON = {
+  eml: MailIcon,
+  kakao_txt: MessageSquareIcon,
+  image: ImageIcon,
+  pdf: FileTextIcon,
+  csv: TableIcon,
+} as const;
+
+function FileIcon({ type }: { type?: DocumentFileType }) {
+  const Icon = (type && FILE_ICON[type]) || FileTextIcon;
+  return (
+    <span className={`file-icon file-${type ?? 'pdf'}`}>
+      <Icon size={18} aria-hidden="true" />
+    </span>
+  );
 }
 
 function formatTime(iso: string): string {
@@ -78,7 +96,7 @@ export default function Inbox() {
     <>
       <h1>받은 자료</h1>
 
-      <section aria-label="파일 올리기">
+      <section aria-label="파일 올리기" className="plain">
         <UploadBox onUploaded={() => setReload((n) => n + 1)} />
       </section>
 
@@ -100,7 +118,7 @@ export default function Inbox() {
           </div>
         )}
         {list.kind === 'ok' && list.page.items.length === 0 && (
-          <p>아직 올린 문서가 없습니다. 위에서 파일을 올려 보세요.</p>
+          <p className="empty">아직 올린 문서가 없습니다. 위에서 파일을 올려 보세요.</p>
         )}
         {list.kind === 'ok' && list.page.items.length > 0 && (
           <>
@@ -119,11 +137,14 @@ export default function Inbox() {
                 {list.page.items.map((item) => (
                   <tr key={item.id}>
                     <td>
-                      <Link to={`/documents/${item.id}`}>{item.title ?? item.originalFilename ?? `문서 ${item.id}`}</Link>
+                      <div className="doc-title">
+                        <FileIcon type={item.fileType} />
+                        <Link to={`/documents/${item.id}`}>{item.title ?? item.originalFilename ?? `문서 ${item.id}`}</Link>
+                      </div>
                     </td>
                     <td>{item.fileType ? FILE_TYPE_LABEL[item.fileType] : '-'}</td>
                     <td>
-                      {item.category ?? '-'}
+                      {item.category ? <span className="chip">{item.category}</span> : '-'}
                       {needsCheck(item.confidence) && <span className="badge badge-check">확인 필요</span>}
                     </td>
                     <td>

@@ -1,0 +1,28 @@
+.log-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.log-stats .card {
+  display: grid;
+  padding: 16px 20px;
+}
+
+.log-stats strong {
+  font-size: 24px;
+  font-weight: 800;
+}
+
+.logs .nowrap {
+  white-space: nowrap;
+}
+
+.logs td {
+  font-size: 14px;
+}
+
+.logs tbody tr:hover {
+  background: #f9fafb;
+}
