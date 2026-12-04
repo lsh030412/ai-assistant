@@ -3,6 +3,7 @@ import { getAutonomy, updateAutonomy, type AutonomyLevel, type AutonomySettings 
 import { APPROVAL_TYPE_LABEL } from './approvalLabels';
 import CalendarSettings from './CalendarSettings';
 import GmailSettings from './GmailSettings';
+import ModelModeSettings from './ModelModeSettings';
 
 const KEYS = ['draft', 'receipt', 'task', 'event', 'category', 'googleCalendarWrite'] as const;
 
@@ -74,6 +75,7 @@ export default function Settings() {
       )}
       {message && <p role="status">{message}</p>}
       {error && <p role="alert">{error}</p>}
+      <ModelModeSettings />
       <GmailSettings />
       <CalendarSettings />
     </>
