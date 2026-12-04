@@ -22,6 +22,7 @@ import com.project.assistant.understanding.Understanding.TaskItem;
 import com.project.assistant.common.Sensitive;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -152,7 +153,7 @@ final class OutputValidator {
 		for (JsonNode item : array(node.path("items"))) {
 			String name = title(item.path("name"));
 			if (name != null) {
-				items.add(new ReceiptData.Item(name, amount(item.path("quantity")), amount(item.path("price"))));
+				items.add(new ReceiptData.Item(name, amount(item.path("quantity")), price(item.path("price"))));
 			}
 		}
 		String dateText = text(node.path("date"));
@@ -312,6 +313,18 @@ final class OutputValidator {
 		catch (DateTimeException ex) {
 			return null;
 		}
+	}
+
+	/** 품목 단가. 할인 줄은 음수다. */
+	private static Long price(JsonNode node) {
+		if (node.isIntegralNumber() && node.canConvertToLong()) {
+			return node.asLong();
+		}
+		if (node.isString() && node.asString().strip().startsWith("-")) {
+			Long positive = amount(JsonNodeFactory.instance.stringNode(node.asString().strip().substring(1)));
+			return positive == null ? null : -positive;
+		}
+		return amount(node);
 	}
 
 	private static Long amount(JsonNode node) {

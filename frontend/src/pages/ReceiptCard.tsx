@@ -143,7 +143,6 @@ export default function ReceiptCard({ receiptId, documentId, onRegister }: Props
               <input
                 aria-label={`품목 ${index + 1} 단가`}
                 type="number"
-                min={0}
                 value={item.price}
                 disabled={!editable}
                 onChange={(event) => changeItem(index, { price: event.target.value })}
