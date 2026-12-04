@@ -1,0 +1,75 @@
+.calendar-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.calendar-bar [aria-pressed='true'] {
+  font-weight: bold;
+}
+
+.month {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.month th,
+.month td {
+  border: 1px solid #cbd5e1;
+  vertical-align: top;
+  padding: 4px;
+}
+
+.month td {
+  height: 84px;
+  cursor: pointer;
+}
+
+.month .other-month {
+  background: #f1f5f9;
+}
+
+.month .day {
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+.month .today {
+  font-weight: bold;
+  text-decoration: underline;
+}
+
+.month .chip {
+  display: block;
+  width: 100%;
+  margin-top: 2px;
+  text-align: left;
+  font-size: 0.8em;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.event-form {
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 0 12px;
+  margin-bottom: 12px;
+}
+
+.task-add {
+  display: flex;
+  gap: 8px;
+}
+
+.task-list li {
+  margin-bottom: 4px;
+}
+
+.task-done {
+  text-decoration: line-through;
+  color: #555;
+}

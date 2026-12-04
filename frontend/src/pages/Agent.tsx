@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { createPlan, executePlan, getPlan, type Plan, type PlanStep } from '../api/client';
+import { dayOf, timeLabel } from './calendarDates';
 import './Agent.css';
 
 const STORAGE_KEY = 'agent:planId';
@@ -60,6 +61,15 @@ function argsText(step: PlanStep): string {
   if (typeof args.due === 'string') parts.push(`마감: ${args.due}`);
   if (typeof args.fromStep === 'number') parts.push(`대상: ${args.fromStep}단계의 문서`);
   if (typeof args.documentId === 'number') parts.push(`대상: 문서 ${args.documentId}`);
+  if (typeof args.titleContains === 'string') parts.push(`찾을 일정: ${args.titleContains}`);
+  if (typeof args.date === 'string') parts.push(`날짜: ${args.date}`);
+  const when = (value: string) => value.slice(0, args.allDay === true ? 10 : 16).replace('T', ' ');
+  if (typeof args.start === 'string') parts.push(`시작: ${when(args.start)}`);
+  if (typeof args.end === 'string') parts.push(`끝: ${when(args.end)}`);
+  if (typeof args.location === 'string') parts.push(`장소: ${args.location}`);
+  if (typeof args.from === 'string') parts.push(`기간: ${args.from}부터`);
+  if (typeof args.to === 'string') parts.push(`${args.to}까지`);
+  if (typeof args.minutes === 'number') parts.push(`길이: ${args.minutes}분`);
   return parts.join(' · ');
 }
 
@@ -76,6 +86,24 @@ function StepResult({ step }: { step: PlanStep }) {
             <li key={document.id}>
               <Link to={`/documents/${document.id}`}>{document.title}</Link>
               {document.note && <span className="agent-muted"> — {document.note}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {result.events && result.events.length > 0 && (
+        <ul>
+          {result.events.map((event) => (
+            <li key={event.id}>
+              {dayOf(event.start)} {timeLabel(event)} · {event.title}
+            </li>
+          ))}
+        </ul>
+      )}
+      {result.slots && result.slots.length > 0 && (
+        <ul>
+          {result.slots.map((slot) => (
+            <li key={slot.start}>
+              {dayOf(slot.start)} {slot.start.slice(11, 16)}–{slot.end.slice(11, 16)}
             </li>
           ))}
         </ul>
@@ -224,6 +252,12 @@ export default function Agent() {
               )}
             </>
           )}
+          {plan.status !== 'PLANNED' &&
+            plan.steps.some((step) => step.tool === 'createEvent' || step.tool === 'updateEvent') && (
+              <p>
+                <Link to="/calendar">캘린더에서 확인</Link>
+              </p>
+            )}
         </section>
       )}
     </>

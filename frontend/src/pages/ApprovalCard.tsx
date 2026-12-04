@@ -10,15 +10,14 @@ import {
   type Category,
 } from '../api/client';
 import { APPROVAL_STATUS_LABEL, APPROVAL_TYPE_LABEL } from './approvalLabels';
+import { dayOf, inputValue, timeLabel, toIso } from './calendarDates';
 import DiffView from './DiffView';
 import ReceiptCard from './ReceiptCard';
 import ReplyDraft from './ReplyDraft';
 
 type Props = { item: ApprovalItem; onDone: () => void };
 
-/** 서버가 돌려주는 +09:00 시각에서 입력 칸에 넣을 부분만 */
-const inputValue = (iso: string | null | undefined, allDay: boolean) => (iso ? iso.slice(0, allDay ? 10 : 16) : '');
-const toIso = (value: string, allDay: boolean) => `${value}${allDay ? 'T00:00:00' : ':00'}+09:00`;
+const CALENDAR_OP = { CREATE: '구글에 일정 추가', UPDATE: '구글 일정 수정', DELETE: '구글 일정 삭제' } as const;
 
 /** 승인 항목 하나. 대기 중이면 고치고 승인·거절할 수 있고, 처리한 것은 결과만 보인다. */
 export default function ApprovalCard({ item, onDone }: Props) {
@@ -164,6 +163,17 @@ export default function ApprovalCard({ item, onDone }: Props) {
             />
           </label>
         </div>
+      )}
+
+      {item.type === 'calendar' && item.event && (
+        <>
+          <p>
+            <strong>{item.calendarOp && CALENDAR_OP[item.calendarOp]}</strong> · {dayOf(item.event.start)}{' '}
+            {timeLabel(item.event)}
+            {item.event.location && ` @${item.event.location}`}
+          </p>
+          <p className="hint">승인하면 전용 구글 캘린더에 씁니다. 초대는 보내지 않습니다.</p>
+        </>
       )}
 
       {item.type === 'category' && (
