@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: AI 업무 비서 API (프로젝트명 미정)
-  version: 0.9.1
+  version: 0.10.0
   description: |
     프론트와 백엔드의 단일 접점. 변경은 사용자 승인 후에만 한다.
 
@@ -15,6 +15,7 @@ info:
     - 0.5.0 (2026-12-03): 단계 4(승인함·자율 단계·되돌리기) 확정. 승인 항목 생성·처리·되돌리기 규칙과 오류 응답 명시, ApprovalItem에 title·category, ActionLog에 approvalId·documentId·autonomy, Task·Event에 approvalStatus·approvalId 추가. 추가 항목은 모두 선택.
     - 0.6.0 (2026-12-03): 단계 5(업무 기억 질문) 확정. 질문 길이와 "찾지 못함" 판단·색인 규칙, 오류 응답(400, 503) 명시, AskResponse의 citations를 항상 보내고 Citation에 title·fileType·receivedAt 추가.
     - 0.7.0 (2026-12-03): 단계 6(플래너·실행 에이전트, Gmail) 확정. 계획·실행 규칙과 도구별 인자·결과, 오류 응답 명시, Gmail OAuth 콜백(GET /api/gmail/callback) 추가, 동기화 대상 규칙 명시, Plan에 message·createdAt 추가.
+    - 0.10.0 (2026-12-04): 단계 7(알림·브리핑) 확정. 알림 규칙·우선순위·미루기·점검 주기와 브리핑 생성 규칙, 오류 응답 명시, 알림 목록의 status 조건, Briefing에 source·eventsToday·conflicts 추가.
     - 0.9.0 (2026-12-04): 사람이 직접 바꾸거나 승인한 일정은 구글에 바로 씀. 앱 일정도 구글의 수정·삭제를 따라감(0.8.1).
     - 0.8.0 (2026-12-03): 단계 6B(일정관리·캘린더) 확정. 일정·할 일의 조회·수정·삭제 규칙, 충돌·빈 시간·.ics 규칙, 구글 캘린더 OAuth 콜백(GET /api/calendar/google/callback)과 동기화 규칙, 승인 항목 종류 calendar(구글 쓰기)와 calendarOp, 플래너 일정 도구 4개, 오류 응답 명시.
 
@@ -579,6 +580,22 @@ paths:
       operationId: getAlerts
       tags: [alerts]
       summary: 알림 목록 (우선순위 순)
+      description: |
+        부를 때마다 아래 규칙으로 먼저 점검하므로 목록은 지금 상태다. 날짜는 한국 시간.
+
+        | kind | 오르는 조건 | priority (높을수록 먼저) | 대상 |
+        |---|---|---|---|
+        | DEADLINE | 등록됐고 끝내지 않은 할 일의 마감이 내일까지(지난 것 포함) | 지남 100+지난 일수(최대 120), 오늘 90, 내일 70 | task |
+        | EVENT_CONFLICT | 등록된 시각 있는 일정 두 개가 겹치고, 겹침이 지금부터 7일 안 | 오늘·내일 85, 그 뒤 60. 일정 쌍마다 하나 | event |
+        | UNANSWERED | 답장이 필요한 메일(eml, READY)을 받은 지 24시간이 넘었고 확정한(APPROVED·EDITED) 초안이 없음 | 50+지난 일수×5(최대 80) | document |
+
+        조건이 없어지면 DONE이 되고, 다시 생기면 ACTIVE가 된다. 미룬 알림은 `snoozedUntil`이 지나면 ACTIVE로 보인다.
+        승인 대기 중인 AI 할 일·일정은 알림 대상이 아니다.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema: { type: string, enum: [ACTIVE, SNOOZED, DONE], default: ACTIVE }
       responses:
         '200':
           description: OK
@@ -592,11 +609,17 @@ paths:
                     type: array
                     items: { $ref: '#/components/schemas/Alert' }
                   total: { type: integer }
+        '400':
+          description: "`INVALID`. status가 목록에 없음"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/alerts/{id}/snooze:
     post:
       operationId: postAlertsByIdSnooze
       tags: [alerts]
       summary: 알림 미루기
+      description: until까지 SNOOZED. 이미 미룬 알림은 새 시각으로 바꾼다.
       parameters: [{ $ref: '#/components/parameters/Id' }]
       requestBody:
         required: true
@@ -613,11 +636,29 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Alert' }
+        '400':
+          description: "`INVALID`. until이 없거나 지금보다 앞"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: "`NOT_FOUND`"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: "`CONFLICT`. 이미 DONE인 알림"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/alerts/scan:
     post:
       operationId: postAlertsScan
       tags: [alerts]
       summary: 수동 점검 (시연용, 스케줄과 무관하게 즉시)
+      description: |
+        서버는 10분마다 스스로 점검한다. 이 요청과 주기 점검은 구글 캘린더가 연결돼 있으면 먼저 동기화한다
+        (`/api/calendar/google/sync`와 같은 동작, 실패해도 점검은 계속). `created`는 이번에 새로 ACTIVE가 된 알림 수다.
       responses:
         '200':
           description: OK
@@ -625,6 +666,7 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [created]
                 properties:
                   created: { type: integer }
   /api/briefing/today:
@@ -632,6 +674,10 @@ paths:
       operationId: getBriefingToday
       tags: [alerts]
       summary: 오늘 브리핑
+      description: |
+        대상은 규칙으로 고르고(지금 ACTIVE인 알림과 오늘 일정) 문장만 언어 모델이 쓴다.
+        모델에는 종류·제목·날짜·시각만 보낸다(본문·보낸 사람·주소·근거는 보내지 않음). 대상이 같으면 만들어 둔 글을 다시 쓰고,
+        바뀌면 새로 만든다. 대상이 없거나 모델을 쓸 수 없으면 규칙으로 만든 글을 돌려준다(`source: rule`). 오류를 내지 않는다.
       responses:
         '200':
           description: OK
@@ -1552,16 +1598,20 @@ components:
         targetId: { type: integer, format: int64, nullable: true }
     Briefing:
       type: object
-      required: [date, text]
+      required: [date, text, source, counts, alerts]
       properties:
         date: { type: string, format: date }
         text: { type: string, description: "문장은 LLM, 대상 선정은 규칙" }
+        source: { type: string, enum: [llm, rule], description: 글을 누가 만들었는지 }
         counts:
           type: object
+          required: [dueToday, needReply, eventsToday, eventsTomorrow, conflicts]
           properties:
-            dueToday: { type: integer }
+            dueToday: { type: integer, description: 오늘까지 마감인(지난 것 포함) 할 일 }
             needReply: { type: integer }
+            eventsToday: { type: integer }
             eventsTomorrow: { type: integer }
+            conflicts: { type: integer }
         alerts:
           type: array
           items: { $ref: '#/components/schemas/Alert' }
