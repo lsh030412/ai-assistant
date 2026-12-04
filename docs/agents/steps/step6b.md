@@ -18,7 +18,7 @@
 
 ## 범위
 - 하는 것: 계약의 schedule 경로 전부, 승인함의 `calendar` 항목, 플래너 일정 도구 4개, Calendar 화면과 할 일 목록, Settings의 구글 캘린더 영역.
-- 하지 않는 것: 참석자·초대, 반복 일정 만들기, 자동 주기 동기화, 알림(단계 7), 구글 쪽 일정 수정, 연결 해제 버튼.
+- 하지 않는 것: 참석자·초대, 반복 일정 만들기, 서버의 주기 동기화(달력 화면이 열려 있을 때의 자동 확인은 2026-12-04 USER 요청으로 넣음), 알림(단계 7), 구글 쪽 일정 수정, 연결 해제 버튼.
 
 ## 구현 방침
 - 마이그레이션 `V8`: events에 `google_event_id`(유일), `sync_state`, `ics_uid`, `deleted_at`, tasks에 `deleted_at`, `calendar_account`(refresh token, sync token) 한 행, 승인 항목 type에 `calendar` 추가, 승인 항목·이력의 `document_id`는 비울 수 있게.

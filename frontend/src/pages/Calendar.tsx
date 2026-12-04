@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent } from 'react';
+import { useCallback, useEffect, useState, type ChangeEvent } from 'react';
 import { icsExportUrl, importIcs, listEvents, type CalendarEvent } from '../api/client';
 import { addMonths, covers, dayOf, monthGrid, ORIGIN_BADGE, timeLabel, today } from './calendarDates';
 import CalendarSettings from './CalendarSettings';
@@ -52,7 +52,7 @@ export default function Calendar() {
     };
   }, [reload]);
 
-  const refresh = () => setReload((n) => n + 1);
+  const refresh = useCallback(() => setReload((n) => n + 1), []);
   const open = (event: CalendarEvent | null, day: string) => {
     setMessage(null);
     setForm((current) => ({ event, day, key: (current?.key ?? 0) + 1 }));

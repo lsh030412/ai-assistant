@@ -131,20 +131,38 @@ it('구글에 못 올라간 저장은 알리고 그 자리에서 다시 시도�
   fireEvent.change(screen.getByLabelText('제목'), { target: { value: '새 회의' } });
   fireEvent.click(screen.getByRole('button', { name: '저장' }));
 
+  await screen.findByText(/구글에서 바뀐 것을 반영했습니다/);
+  const before = syncs(calls);
   fireEvent.click(await screen.findByRole('button', { name: '다시 시도' }));
 
   expect(await screen.findByText(/동기화했습니다. 구글에 보낸 것 2건/)).toBeTruthy();
-  expect(calls.filter((c) => c.path === '/api/calendar/google/sync')).toHaveLength(1);
+  expect(syncs(calls)).toBe(before + 1);
 });
 
-it('달력 위의 버튼으로도 동기화하고 일정을 다시 읽는다', async () => {
+const syncs = (calls: Call[]) => calls.filter((c) => c.path === '/api/calendar/google/sync').length;
+
+it('화면을 열 때와 창으로 돌아올 때 스스로 동기화하고, 바뀐 것이 있으면 일정을 다시 읽는다', async () => {
   const calls = mockServer();
   renderCalendar();
 
-  fireEvent.click(await screen.findByRole('button', { name: '구글 동기화' }));
+  expect(await screen.findByText(/구글에서 바뀐 것을 반영했습니다 \(가져옴 1건, 지워짐 0건\)/)).toBeTruthy();
+  await waitFor(() => expect(calls.filter((c) => c.method === 'GET' && c.path === '/api/events')).toHaveLength(2));
+  expect(syncs(calls)).toBe(1);
+
+  fireEvent.focus(window);
+
+  await waitFor(() => expect(syncs(calls)).toBe(2));
+});
+
+it('달력 위의 버튼으로도 동기화한다', async () => {
+  const calls = mockServer();
+  renderCalendar();
+  await screen.findByText(/구글에서 바뀐 것을 반영했습니다/);
+
+  fireEvent.click(screen.getByRole('button', { name: '구글 동기화' }));
 
   expect(await screen.findByText(/가져옴 1건, 구글에서 지워짐 0건/)).toBeTruthy();
-  await waitFor(() => expect(calls.filter((c) => c.method === 'GET' && c.path === '/api/events')).toHaveLength(2));
+  expect(syncs(calls)).toBe(2);
 });
 
 it('동기화 결과를 알린다', async () => {
