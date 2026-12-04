@@ -94,16 +94,17 @@ public class RagService {
 		if (hits.isEmpty()) {
 			return new Answer(false, null, List.of(), null);
 		}
-		JsonNode reply = complete(question, hits);
+		LlmClient.Route route = llm.route(question + hits.stream().map(ChunkStore.Hit::content).collect(java.util.stream.Collectors.joining("\n")));
+		JsonNode reply = complete(route, question, hits);
 		List<Citation> citations = citations(reply.path("citations"), hits);
 		String answer = reply.path("answer").isString() ? reply.path("answer").asString().strip() : "";
 		if (!reply.path("found").asBoolean(false) || answer.isEmpty() || citations.isEmpty()) {
-			return new Answer(false, null, List.of(), llm.location());
+			return new Answer(false, null, List.of(), route.location());
 		}
-		return new Answer(true, answer, citations, llm.location());
+		return new Answer(true, answer, citations, route.location());
 	}
 
-	private JsonNode complete(String question, List<ChunkStore.Hit> hits) {
+	private JsonNode complete(LlmClient.Route route, String question, List<ChunkStore.Hit> hits) {
 		List<Map<String, Object>> sources = new ArrayList<>();
 		for (ChunkStore.Hit hit : hits) {
 			Map<String, Object> source = new LinkedHashMap<>();
@@ -117,7 +118,7 @@ public class RagService {
 		input.put("question", question);
 		input.put("sources", sources);
 		try {
-			JsonNode reply = json.readTree(llm.complete(SYSTEM, json.writeValueAsString(input)));
+			JsonNode reply = json.readTree(llm.complete(route, "ask", SYSTEM, json.writeValueAsString(input)));
 			if (reply.isObject() && reply.has("found")) {
 				return reply;
 			}

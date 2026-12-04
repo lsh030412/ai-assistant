@@ -175,7 +175,7 @@ public class ToolRegistry {
 			body = body.substring(0, MAX_INPUT_CHARS);
 		}
 		try {
-			JsonNode reply = json.readTree(llm.complete(DRAFT_SYSTEM, "<<<문서 시작>>>\n" + body + "\n<<<문서 끝>>>"));
+			JsonNode reply = json.readTree(llm.complete("draft", DRAFT_SYSTEM, "<<<문서 시작>>>\n" + body + "\n<<<문서 끝>>>"));
 			String draft = reply.path("reply_draft").isString() ? reply.path("reply_draft").asString().strip() : "";
 			if (draft.isEmpty()) {
 				throw new ToolException("언어 모델이 초안을 만들지 못했습니다.");

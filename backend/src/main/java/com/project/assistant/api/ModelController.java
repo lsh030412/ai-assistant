@@ -1,0 +1,55 @@
+package com.project.assistant.api;
+
+import java.util.List;
+
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.project.assistant.llm.LlmLogStore;
+import com.project.assistant.llm.LocalLlmGateway;
+import com.project.assistant.llm.ModelSettings;
+
+/** 계약의 모델 설정과 호출 로그 */
+@RestController
+public class ModelController {
+
+	public record ModelDto(String mode, String localModel, boolean localAvailable) {
+	}
+
+	public record ModelUpdate(String mode) {
+	}
+
+	public record LogList(List<LlmLogStore.Entry> items, long total) {
+	}
+
+	private final ModelSettings settings;
+
+	private final LocalLlmGateway local;
+
+	private final LlmLogStore logs;
+
+	public ModelController(ModelSettings settings, LocalLlmGateway local, LlmLogStore logs) {
+		this.settings = settings;
+		this.local = local;
+		this.logs = logs;
+	}
+
+	@GetMapping("/api/settings/model")
+	public ModelDto get() {
+		return new ModelDto(settings.mode(), local.model(), local.available());
+	}
+
+	@PutMapping("/api/settings/model")
+	public ModelDto put(@RequestBody ModelUpdate body) {
+		settings.update(body.mode());
+		return get();
+	}
+
+	@GetMapping("/api/llm-logs")
+	public LogList logs() {
+		return new LogList(logs.latest(), logs.count());
+	}
+
+}

@@ -38,6 +38,12 @@ app:
     max-attempts: 4
     retry-backoff-ms: 8000
     timeout-seconds: 90
+  # 로컬 모델(Ollama). 민감한 자료와 local 모드에서 쓴다.
+  local-llm:
+    base-url: ${OLLAMA_BASE_URL:}
+    model: ${LOCAL_LLM_MODEL:exaone3.5:2.4b}
+    keep-alive: 5m
+    timeout-seconds: 600
   ocr:
     # 네이버 CLOVA OCR(General). 키와 주소는 환경 변수로만 받는다. 호출마다 요금이 나가므로 결과를 저장해 다시 쓴다.
     api-key: ${OCR_API_KEY:}

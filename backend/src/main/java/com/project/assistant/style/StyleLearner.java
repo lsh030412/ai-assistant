@@ -84,7 +84,7 @@ public class StyleLearner {
 	}
 
 	private void learn(long documentId, String before, String after) throws LlmException {
-		String raw = llm.complete(SYSTEM, "[수정 전]\n" + before + "\n\n[수정 후]\n" + after);
+		String raw = llm.complete("style", SYSTEM, "[수정 전]\n" + before + "\n\n[수정 후]\n" + after);
 		JsonNode rules = json.readTree(raw.strip().replaceAll("^```(json)?|```$", "").strip()).path("rules");
 		String haystack = StyleStore.squash(before + after);
 		String company = company(documentId);
