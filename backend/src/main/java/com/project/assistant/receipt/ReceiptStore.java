@@ -84,8 +84,7 @@ public class ReceiptStore {
 	/** 사람이 보낸 값으로 받아들일 수 있는지: 품목 이름은 있어야 하고 금액과 수량은 0 이상. */
 	public static boolean acceptable(Long total, List<ReceiptData.Item> items) {
 		return !negative(total) && items.stream()
-			.allMatch(i -> i != null && i.name() != null && !i.name().isBlank() && !negative(i.quantity())
-					&& !negative(i.price()));
+			.allMatch(i -> i != null && i.name() != null && !i.name().isBlank() && !negative(i.quantity()));
 	}
 
 	private static boolean negative(Long value) {

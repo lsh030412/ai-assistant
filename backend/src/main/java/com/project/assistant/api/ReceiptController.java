@@ -53,7 +53,7 @@ public class ReceiptController {
 		find(id);
 		List<ReceiptData.Item> items = body.items() == null ? List.of() : body.items();
 		if (!ReceiptStore.acceptable(body.total(), items)) {
-			throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_RECEIPT", "품목 이름은 비울 수 없고 금액과 수량은 0 이상이어야 합니다.");
+			throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_RECEIPT", "품목 이름은 비울 수 없고 합계와 수량은 0 이상이어야 합니다.");
 		}
 		String vendor = body.vendor() == null || body.vendor().isBlank() ? null : body.vendor().strip();
 		if (!store.update(id, new ReceiptData(vendor, body.date(), body.total(), items))) {

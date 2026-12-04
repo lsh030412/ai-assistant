@@ -112,6 +112,35 @@ class ReceiptAndDraftApiTests extends ApiTestSupport {
 		assertThat(fields(emptied.path("warnings"))).contains("total", "date", "items");
 	}
 
+	/** 할인 줄은 단가가 음수다. 버리지 않고 품목 합에 넣는다. */
+	@Test
+	void discountLinesKeepTheirNegativePrice() throws Exception {
+		String read = "{\"vendor\":\"다온편의점\",\"date\":\"2026-11-05\",\"total\":3000,\"items\":["
+				+ "{\"name\":\"헛개차\",\"quantity\":2,\"price\":2500},"
+				+ "{\"name\":\"상품 할인\",\"quantity\":1,\"price\":\"-2,000\"}]}";
+		long id = uploadReceipt(read).path("receiptId").asLong();
+
+		JsonNode receipt = getJson("/api/receipts/" + id);
+		assertThat(receipt.path("items").get(1).path("price").asLong()).isEqualTo(-2000);
+		assertThat(receipt.path("warnings")).isEmpty();
+		assertThat(put(id, "{\"total\":3000,\"items\":[{\"name\":\"할인\",\"quantity\":1,\"price\":-2000}]}").statusCode())
+			.isEqualTo(200);
+	}
+
+	/** 단가 칸이 없는 영수증: 금액을 단가로 베껴도 서버가 수량으로 나눈다. */
+	@Test
+	void unitPriceIsWorkedOutFromTheLineAmount() throws Exception {
+		String read = "{\"vendor\":\"다온편의점\",\"date\":\"2026-11-05\",\"total\":3000,\"items\":["
+				+ "{\"name\":\"헛개차\",\"quantity\":2,\"price\":5000,\"amount\":5000},"
+				+ "{\"name\":\"상품 할인\",\"price\":null,\"amount\":\"-2,000\"}]}";
+		JsonNode receipt = getJson("/api/receipts/" + uploadReceipt(read).path("receiptId").asLong());
+
+		assertThat(receipt.path("items").get(0).path("price").asLong()).isEqualTo(2500);
+		assertThat(receipt.path("items").get(1).path("quantity").asLong()).isEqualTo(1);
+		assertThat(receipt.path("items").get(1).path("price").asLong()).isEqualTo(-2000);
+		assertThat(receipt.path("warnings")).isEmpty();
+	}
+
 	@Test
 	void receiptErrors() throws Exception {
 		long id = uploadReceipt(receipt(75000)).path("receiptId").asLong();
