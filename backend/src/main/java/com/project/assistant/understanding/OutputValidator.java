@@ -153,7 +153,7 @@ final class OutputValidator {
 		for (JsonNode item : array(node.path("items"))) {
 			String name = title(item.path("name"));
 			if (name != null) {
-				items.add(new ReceiptData.Item(name, amount(item.path("quantity")), price(item.path("price"))));
+				items.add(item(name, item));
 			}
 		}
 		String dateText = text(node.path("date"));
@@ -313,6 +313,21 @@ final class OutputValidator {
 		catch (DateTimeException ex) {
 			return null;
 		}
+	}
+
+	/** 줄 금액이 인쇄돼 있으면 단가는 금액÷수량이다. 모델이 금액을 단가 자리에 베끼는 일이 있어 서버가 계산한다. */
+	private static ReceiptData.Item item(String name, JsonNode node) {
+		Long quantity = amount(node.path("quantity"));
+		Long price = price(node.path("price"));
+		Long line = price(node.path("amount"));
+		if (line != null && quantity == null && price == null) {
+			quantity = 1L;
+		}
+		if (line != null && quantity != null && quantity > 0 && line % quantity == 0
+				&& (price == null || price * quantity != line)) {
+			price = line / quantity;
+		}
+		return new ReceiptData.Item(name, quantity, price);
 	}
 
 	/** 품목 단가. 할인 줄은 음수다. */
