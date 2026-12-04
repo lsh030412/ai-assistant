@@ -28,7 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** 실제 서버를 임의 포트로 띄우고 HTTP로 호출한다. 업로드 원본은 임시 폴더에 저장한다. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 		properties = { "app.llm.min-interval-ms=0", "app.llm.retry-backoff-ms=5", "app.ocr.retry-backoff-ms=5", "app.llm.max-attempts=3",
-				"app.understanding.cross-check=false", "app.gmail.poll-minutes=0" })
+				"app.understanding.cross-check=false", "app.gmail.poll-minutes=0", "app.alerts.scan-minutes=0" })
 @Import(FakeLlmConfig.class)
 abstract class ApiTestSupport {
 
