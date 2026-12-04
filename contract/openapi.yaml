@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: AI 업무 비서 API (프로젝트명 미정)
-  version: 0.11.0
+  version: 0.12.0
   description: |
     프론트와 백엔드의 단일 접점. 변경은 사용자 승인 후에만 한다.
 
@@ -15,6 +15,7 @@ info:
     - 0.5.0 (2026-12-03): 단계 4(승인함·자율 단계·되돌리기) 확정. 승인 항목 생성·처리·되돌리기 규칙과 오류 응답 명시, ApprovalItem에 title·category, ActionLog에 approvalId·documentId·autonomy, Task·Event에 approvalStatus·approvalId 추가. 추가 항목은 모두 선택.
     - 0.6.0 (2026-12-03): 단계 5(업무 기억 질문) 확정. 질문 길이와 "찾지 못함" 판단·색인 규칙, 오류 응답(400, 503) 명시, AskResponse의 citations를 항상 보내고 Citation에 title·fileType·receivedAt 추가.
     - 0.7.0 (2026-12-03): 단계 6(플래너·실행 에이전트, Gmail) 확정. 계획·실행 규칙과 도구별 인자·결과, 오류 응답 명시, Gmail OAuth 콜백(GET /api/gmail/callback) 추가, 동기화 대상 규칙 명시, Plan에 message·createdAt 추가.
+    - 0.12.0 (2026-12-04): 단계 9(로컬 모델·라우팅·마스킹·전송 로그) 확정. 모드별 선택 규칙, 민감 판정, 마스킹, 로그에 남기는 것, ModelSettings에 localModel·localAvailable, LlmCallLog에 success·maskedCount 추가, sentSummary·documentId 제거(내용은 저장하지 않음).
     - 0.11.0 (2026-12-04): 단계 8(말투 학습) 확정. 규칙을 만드는 때와 적용 대상, 새 규칙은 꺼진 상태, 오류 응답 명시, StyleRule에 evidence·sourceDocumentId 추가, ReplyDraft에 appliedStyleRules 추가.
     - 0.10.0 (2026-12-04): 단계 7(알림·브리핑) 확정. 알림 규칙·우선순위·미루기·점검 주기와 브리핑 생성 규칙, 오류 응답 명시, 알림 목록의 status 조건, Briefing에 source·eventsToday·conflicts 추가.
     - 0.9.0 (2026-12-04): 사람이 직접 바꾸거나 승인한 일정은 구글에 바로 씀. 앱 일정도 구글의 수정·삭제를 따라감(0.8.1).
@@ -1175,6 +1176,18 @@ paths:
       operationId: getSettingsModel
       tags: [settings]
       summary: 모델 모드 조회
+      description: |
+        **mode** (처음 값 auto)
+        - cloud: 모두 클라우드. 보내기 전에 마스킹한다.
+        - local: 모두 이 컴퓨터의 모델. 이미지 글자 읽기(외부 OCR)도 하지 않아 이미지 문서는 FAILED가 된다.
+        - auto: 민감으로 판정한 입력은 로컬, 나머지는 클라우드(마스킹).
+        **민감 판정(규칙):** 모델에 넣을 자료에 주민등록번호·카드번호·계좌번호 모양이나
+        "주민등록", "통장 사본", "급여", "연봉", "진단", "비밀번호", "대외비" 중 하나가 있으면 민감.
+        **마스킹(클라우드로 보낼 때):** 주민등록번호·카드번호·계좌번호·전화번호·메일 주소를 자리표시로 바꿔 보내고,
+        응답의 자리표시는 서버가 되돌린다. **사람 이름·주소는 가리지 않는다.**
+        **로컬이 필요한 입력은 로컬 모델이 안 되어도 클라우드로 보내지 않는다.** 그 작업은 실패한다
+        (문서는 FAILED, 질문·계획은 503, 브리핑은 규칙 글, 말투 규칙은 생기지 않음).
+        검색용 임베딩은 모드와 관계없이 로컬이다. 자동 모드의 이미지는 글자를 읽기 전에는 판정할 수 없어 외부 OCR로 간다.
       responses:
         '200':
           description: OK
@@ -1185,6 +1198,7 @@ paths:
       operationId: putSettingsModel
       tags: [settings]
       summary: 모델 모드 변경 (다음 호출부터 적용)
+      description: mode만 바꾼다. 다른 항목은 보내도 무시한다.
       requestBody:
         required: true
         content:
@@ -1196,11 +1210,15 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ModelSettings' }
+        '400': { $ref: '#/components/responses/Error' }
   /api/llm-logs:
     get:
       operationId: getLlmLogs
       tags: [settings]
-      summary: 외부 전송 로그
+      summary: 모델·OCR 호출 로그 (새 것부터 최대 200개)
+      description: |
+        호출을 시도할 때마다 한 줄(재시도 포함, 캐시로 답한 것은 없음). 외부 OCR 호출도 남긴다(purpose=ocr).
+        **보내거나 받은 내용은 저장하지 않는다.** total은 저장된 전체 줄 수.
       responses:
         '200':
           description: OK
@@ -1664,15 +1682,19 @@ components:
       required: [mode]
       properties:
         mode: { type: string, enum: [cloud, local, auto] }
+        localModel: { type: string, description: 로컬 모델 이름(서버 설정) }
+        localAvailable: { type: boolean, description: 지금 로컬 모델에 접속할 수 있고 그 모델이 있는지 }
     LlmCallLog:
       type: object
-      required: [id, at, model, purpose, masked]
+      required: [id, at, model, purpose, masked, success]
       properties:
         id: { type: integer, format: int64 }
         at: { type: string, format: date-time }
         model: { $ref: '#/components/schemas/ProcessedModel' }
         modelName: { type: string }
-        purpose: { type: string, example: classify }
-        masked: { type: boolean }
-        sentSummary: { type: string, description: 전송한 내용의 요약 (원문 전체가 아님) }
-        documentId: { type: integer, format: int64, nullable: true }
+        purpose:
+          type: string
+          enum: [understanding, category-check, ask, plan, draft, briefing, style, ocr]
+        masked: { type: boolean, description: 가린 것이 하나라도 있었는지 }
+        maskedCount: { type: integer }
+        success: { type: boolean }
