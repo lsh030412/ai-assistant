@@ -162,4 +162,42 @@ class AgentApiTests extends ApiTestSupport {
 		assertThat(post("/api/agent/plans", "{\"command\":\"해 줘\"}").statusCode()).isEqualTo(503);
 	}
 
+	@Test
+	void scheduleToolsAddMoveAndFindTime() throws Exception {
+		jdbc.update("DELETE FROM events");
+		model("{\"steps\":[{\"tool\":\"createEvent\",\"args\":{\"title\":\"거래처 미팅\",\"start\":\"2027-01-05T15:00:00+09:00\"}},"
+				+ "{\"tool\":\"updateEvent\",\"args\":{\"titleContains\":\"미팅\",\"date\":\"2027-01-05\",\"start\":\"2027-01-05T16:00:00\"}},"
+				+ "{\"tool\":\"listEvents\",\"args\":{\"from\":\"2027-01-05\",\"to\":\"2027-01-05\"}},"
+				+ "{\"tool\":\"findFreeSlots\",\"args\":{\"minutes\":60,\"from\":\"2027-01-05\",\"to\":\"2027-01-05\"}}]}");
+
+		JsonNode done = executeAndWait(plan("1월 5일 3시에 거래처 미팅 잡고 4시로 옮긴 뒤 일정과 빈 시간 알려 줘"));
+
+		assertThat(done.path("status").asString()).isEqualTo("DONE");
+		JsonNode listed = done.path("steps").get(2).path("result").path("events");
+		assertThat(listed.size()).isEqualTo(1);
+		assertThat(listed.get(0).path("start").asString()).startsWith("2027-01-05T16:00");
+		assertThat(listed.get(0).path("origin").asString()).isEqualTo("manual");
+		assertThat(done.path("steps").get(3).path("result").path("slots").get(0).path("end").asString())
+			.startsWith("2027-01-05T16:00");
+		assertThat(calendar.writes()).isEmpty();
+		jdbc.update("DELETE FROM events");
+	}
+
+	@Test
+	void ambiguousUpdateFailsAndDeletingIsNotATool() throws Exception {
+		jdbc.update("DELETE FROM events");
+		for (int hour = 10; hour < 12; hour++) {
+			post("/api/events", "{\"title\":\"미팅\",\"start\":\"2027-01-05T" + hour + ":00:00+09:00\"}");
+		}
+		model("{\"steps\":[{\"tool\":\"updateEvent\",\"args\":{\"titleContains\":\"미팅\",\"title\":\"바꿈\"}}]}");
+		JsonNode failed = executeAndWait(plan("미팅 이름 바꿔 줘"));
+		assertThat(failed.path("status").asString()).isEqualTo("FAILED");
+		assertThat(failed.path("steps").get(0).path("error").asString()).contains("2건");
+
+		model("{\"steps\":[{\"tool\":\"deleteEvent\",\"args\":{\"titleContains\":\"미팅\"}}]}");
+		assertThat(plan("미팅 삭제해 줘").path("steps").size()).isZero();
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM events WHERE title = '미팅'", Integer.class)).isEqualTo(2);
+		jdbc.update("DELETE FROM events");
+	}
+
 }

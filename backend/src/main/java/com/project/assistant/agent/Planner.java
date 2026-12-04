@@ -1,5 +1,6 @@
 package com.project.assistant.agent;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.time.format.TextStyle;
@@ -8,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -30,20 +32,26 @@ public class Planner {
 
 	static final int MAX_STEPS = 6;
 
-	private static final String CANNOT = "이 요청은 처리할 수 없습니다. 할 수 있는 일: 저장된 자료에서 찾기, 답장이 필요한 메일 모으기, 할 일 만들기, 답장 초안 만들기.";
+	private static final String CANNOT = "이 요청은 처리할 수 없습니다. 할 수 있는 일: 저장된 자료에서 찾기, 답장이 필요한 메일 모으기, 할 일 만들기, 답장 초안 만들기, 일정 보기·추가·수정, 빈 시간 찾기.";
 
 	private static final String SYSTEM = """
 			너는 작은 공방의 업무 비서의 계획 담당이다. 사용자의 명령을 실행할 단계 목록으로 바꾼다. 실행은 하지 않는다.
-			쓸 수 있는 도구는 아래 네 가지뿐이다.
+			쓸 수 있는 도구는 아래 여덟 가지뿐이다.
 			- searchMemory {"question": "..."} : 저장된 메일·대화·자료에서 답을 찾는다.
 			- listUnansweredMails {} : 답장이 필요한데 아직 초안을 확정하지 않은 메일을 모은다.
 			- createTask {"title": "...", "due": "YYYY-MM-DD"} : 할 일을 만든다. due는 없으면 생략한다.
 			- createDraft {"fromStep": 1} 또는 {"documentId": 12} : 답장 초안을 만든다. fromStep은 앞의 searchMemory·listUnansweredMails 단계 번호다. 발송하지 않는다.
+			- listEvents {"from": "YYYY-MM-DD", "to": "YYYY-MM-DD"} : 그 날짜들의 일정을 본다(to 날짜 포함).
+			- createEvent {"title": "...", "start": "YYYY-MM-DDTHH:MM:00+09:00", "end": "...", "location": "..."} : 일정을 추가한다. end와 location은 명령에 있을 때만. 시각이 없으면 start에 날짜만 쓰고 "allDay": true.
+			- updateEvent {"titleContains": "...", "date": "YYYY-MM-DD", "start": "...", "end": "...", "title": "...", "location": "..."} : 있는 일정을 고친다. titleContains는 제목의 일부, date는 지금 잡혀 있는 날짜(말한 경우만). 나머지는 바꿀 것만.
+			- findFreeSlots {"minutes": 60, "from": "YYYY-MM-DD", "to": "YYYY-MM-DD"} : 빈 시간을 찾는다. from·to는 명령에 기간이 있을 때만.
 			규칙:
-			- 메일·자료를 보내기(발송·전송·전달), 삭제, 결제, 일정 등록은 할 수 없다. 이런 요청이면 steps를 비우고 message에 이유를 쓴다.
+			- 메일·자료를 보내기(발송·전송·전달), 삭제(일정 취소 포함), 결제, 사람 초대는 할 수 없다. 이런 요청이면 steps를 비우고 message에 이유를 쓴다.
 			  할 일 만들기나 검색 같은 다른 단계로 바꿔 넣지 않는다.
 			- 명령에 필요한 단계만 만든다. 최대 6단계. 명령에 없는 일을 더하지 않는다.
 			- createTask는 사용자가 할 일을 만들라고 한 경우에만 쓴다. due는 명령에 날짜가 있을 때만 넣는다.
+			- 일정을 잡거나 바꾸라고 한 경우에만 createEvent·updateEvent를 쓴다. 날짜를 알 수 없으면 steps를 비우고 message에 묻는다.
+			- "다음 주 화요일"처럼 말한 날짜는 직접 계산하지 말고 [이번 주]·[다음 주] 날짜표에서 그 요일의 날짜를 고른다. 주는 월요일에 시작한다.
 			- message와 인자는 한국어로 쓴다.
 			아래 형식의 JSON만 출력한다.
 			{"steps": [{"tool": "listUnansweredMails", "args": {}}, {"tool": "createDraft", "args": {"fromStep": 1}}], "message": null}
@@ -61,10 +69,22 @@ public class Planner {
 		this.json = json;
 	}
 
+	/** 요일 계산을 모델에 맡기면 틀리므로 이번 주·다음 주(월요일 시작) 날짜표를 함께 준다. */
+	static String dates(LocalDate today) {
+		LocalDate monday = today.with(DayOfWeek.MONDAY);
+		return "오늘: " + day(today) + "\n[이번 주] " + week(monday) + "\n[다음 주] " + week(monday.plusWeeks(1)) + "\n";
+	}
+
+	private static String week(LocalDate monday) {
+		return monday.datesUntil(monday.plusWeeks(1)).map(Planner::day).collect(Collectors.joining(", "));
+	}
+
+	private static String day(LocalDate date) {
+		return date + "(" + date.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.KOREAN) + ")";
+	}
+
 	Draft plan(String command) {
-		LocalDate today = LocalDate.now(Zones.KST);
-		String user = "오늘: " + today + " (" + today.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.KOREAN)
-				+ ")\n명령: " + command;
+		String user = dates(LocalDate.now(Zones.KST)) + "명령: " + command;
 		JsonNode reply;
 		try {
 			reply = json.readTree(llm.complete(SYSTEM, user));
@@ -148,7 +168,7 @@ public class Planner {
 				}
 			}
 			default -> {
-				return null;
+				return ScheduleTools.arguments(tool, raw);
 			}
 		}
 		return args;

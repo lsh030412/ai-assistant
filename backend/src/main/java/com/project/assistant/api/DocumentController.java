@@ -1,6 +1,5 @@
 package com.project.assistant.api;
 
-import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
@@ -18,7 +17,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-import com.project.assistant.approval.ApprovalService;
+import com.project.assistant.schedule.EventRow;
+import com.project.assistant.schedule.ScheduleStore;
 import com.project.assistant.common.Zones;
 import com.project.assistant.document.Document;
 import com.project.assistant.document.DocumentService;
@@ -40,11 +40,11 @@ public class DocumentController {
 
 	private final ReceiptStore receipts;
 
-	private final ApprovalService approvals;
+	private final ScheduleStore schedule;
 
 	public DocumentController(DocumentService service, ExtractionStore extractions, ReceiptStore receipts,
-			ApprovalService approvals) {
-		this.approvals = approvals;
+			ScheduleStore schedule) {
+		this.schedule = schedule;
 		this.receipts = receipts;
 		this.service = service;
 		this.extractions = extractions;
@@ -62,17 +62,6 @@ public class DocumentController {
 	public record DocumentPage(List<DocumentSummary> items, long total) {
 	}
 
-	/** 계약의 Task */
-	public record TaskDto(long id, String title, LocalDate due, boolean done, String note, String origin,
-			String evidence, Long sourceDocumentId, String approvalStatus, Long approvalId) {
-	}
-
-	/** 계약의 Event. 시각은 한국 시간(+09:00)으로 돌려준다. */
-	public record EventDto(long id, String title, OffsetDateTime start, OffsetDateTime end, boolean allDay,
-			String location, String note, String origin, String evidence, Long sourceDocumentId, String syncState, String approvalStatus,
-			Long approvalId) {
-	}
-
 	/** 계약의 Entity */
 	public record EntityDto(long id, String name, String type, Long value, List<String> aliases, String evidence,
 			long sourceDocumentId) {
@@ -82,7 +71,7 @@ public class DocumentController {
 	public record DocumentDetail(long id, String source, String fileType, String originalFilename, String title,
 			OffsetDateTime receivedAt, DocumentStatus status, String category, Float confidence,
 			OffsetDateTime createdAt, String sender, String summary, String rawText, boolean hasOriginal,
-			String processedBy, String failureReason, List<TaskDto> tasks, List<EventDto> events,
+			String processedBy, String failureReason, List<ScheduleDtos.TaskDto> tasks, List<ScheduleDtos.EventDto> events,
 			List<EntityDto> entities, List<Warning> warnings, Boolean needsReply, DraftDto draft, Long receiptId) {
 	}
 
@@ -109,11 +98,11 @@ public class DocumentController {
 	@GetMapping("/api/documents/{id}")
 	public DocumentDetail get(@PathVariable long id) {
 		Document d = service.get(id);
-		Map<String, ApprovalService.Item> items = approvals.byDocument(id);
-		List<TaskDto> tasks = extractions.tasks(id).stream().map(t -> dto(t, items.get("task:" + t.id()))).toList();
-		List<EventDto> events = extractions.events(id)
+		List<ScheduleDtos.TaskDto> tasks = schedule.tasksOf(id).stream().map(ScheduleDtos::task).toList();
+		List<EventRow> registered = schedule.registeredEvents();
+		List<ScheduleDtos.EventDto> events = schedule.eventsOf(id)
 			.stream()
-			.map(e -> dto(e, items.get("event:" + e.id())))
+			.map(e -> ScheduleDtos.event(e, registered))
 			.toList();
 		List<EntityDto> entities = extractions.entities(id)
 			.stream()
@@ -147,18 +136,6 @@ public class DocumentController {
 			.contentType(MediaType.APPLICATION_OCTET_STREAM)
 			.header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
 			.body(content);
-	}
-
-	static TaskDto dto(ExtractionStore.TaskRow t, ApprovalService.Item approval) {
-		return new TaskDto(t.id(), t.title(), t.due(), t.done(), t.note(), t.origin(), t.evidence(),
-				t.sourceDocumentId(), approval == null ? null : approval.status(),
-				approval == null ? null : approval.id());
-	}
-
-	static EventDto dto(ExtractionStore.EventRow e, ApprovalService.Item approval) {
-		return new EventDto(e.id(), e.title(), kst(e.start()), kst(e.end()), e.allDay(), e.location(), e.note(),
-				e.origin(), e.evidence(), e.sourceDocumentId(), "LOCAL_ONLY",
-				approval == null ? null : approval.status(), approval == null ? null : approval.id());
 	}
 
 	/** 시각은 한국 시간(+09:00)으로 돌려준다. */

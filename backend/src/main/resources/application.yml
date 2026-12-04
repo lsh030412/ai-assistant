@@ -62,6 +62,10 @@ app:
     query: label:assistant
     # 연결돼 있으면 이 간격으로 동기화한다. 0이면 끈다
     poll-minutes: 10
+  # 구글 캘린더. OAuth 클라이언트는 gmail 것을 같이 쓰고, 설정한 보조 캘린더 하나만 다룬다.
+  calendar:
+    id: ${GCAL_CALENDAR_ID:}
+    redirect-uri: http://localhost:18080/api/calendar/google/callback
   # Gmail 연결 뒤 돌려보낼 화면 주소
   frontend-url: http://localhost:5173
   approval:

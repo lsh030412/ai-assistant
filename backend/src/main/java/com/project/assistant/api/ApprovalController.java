@@ -15,21 +15,23 @@ import org.springframework.web.bind.annotation.RestController;
 import com.project.assistant.approval.ApprovalService;
 import com.project.assistant.approval.ApprovalService.Action;
 import com.project.assistant.approval.ApprovalService.Item;
+import com.project.assistant.calendar.CalendarSync;
+import com.project.assistant.calendar.CalendarWriter;
 import com.project.assistant.common.Zones;
 import com.project.assistant.document.Document;
 import com.project.assistant.document.DocumentService;
 import com.project.assistant.receipt.ReceiptStore;
-import com.project.assistant.understanding.ExtractionStore;
+import com.project.assistant.schedule.ScheduleStore;
 
 /** 계약의 approvals 태그와 자율 단계 설정. 발송 경로는 없다. */
 @RestController
 public class ApprovalController {
 
 	/** 계약의 ApprovalItem. type에 맞는 칸만 채운다. */
-	public record ApprovalDto(long id, String type, String status, String autonomy, long documentId, String title,
+	public record ApprovalDto(long id, String type, String status, String autonomy, Long documentId, String title,
 			OffsetDateTime createdAt, String bodyOriginal, String bodyFinal, ReceiptController.ReceiptDto receipt,
-			DocumentController.TaskDto task, DocumentController.EventDto event, String suggestedCategory,
-			String category, Float confidence, String evidence) {
+			ScheduleDtos.TaskDto task, ScheduleDtos.EventDto event, String calendarOp,
+			String suggestedCategory, String category, Float confidence, String evidence) {
 	}
 
 	public record ApprovalList(List<ApprovalDto> items, long total) {
@@ -37,7 +39,7 @@ public class ApprovalController {
 
 	/** 계약의 ActionLog */
 	public record ActionDto(long id, String kind, String summary, OffsetDateTime at, boolean undoable,
-			OffsetDateTime undoneAt, long approvalId, long documentId, String autonomy) {
+			OffsetDateTime undoneAt, long approvalId, Long documentId, String autonomy) {
 	}
 
 	public record ActionList(List<ActionDto> items, long total) {
@@ -47,15 +49,21 @@ public class ApprovalController {
 
 	private final DocumentService documents;
 
-	private final ExtractionStore extractions;
+	private final ScheduleStore schedule;
+
+	private final CalendarWriter calendar;
 
 	private final ReceiptStore receipts;
 
-	public ApprovalController(ApprovalService service, DocumentService documents, ExtractionStore extractions,
-			ReceiptStore receipts) {
+	private final CalendarSync google;
+
+	public ApprovalController(ApprovalService service, DocumentService documents, ScheduleStore schedule,
+			CalendarWriter calendar, ReceiptStore receipts, CalendarSync google) {
+		this.google = google;
 		this.service = service;
 		this.documents = documents;
-		this.extractions = extractions;
+		this.schedule = schedule;
+		this.calendar = calendar;
 		this.receipts = receipts;
 	}
 
@@ -68,12 +76,12 @@ public class ApprovalController {
 
 	@PostMapping("/api/approvals/{id}/approve")
 	public ApprovalDto approve(@PathVariable long id) {
-		return dto(service.approve(id));
+		return dto(pushIfEvent(service.approve(id)));
 	}
 
 	@PostMapping("/api/approvals/{id}/edit")
 	public ApprovalDto edit(@PathVariable long id, @RequestBody ApprovalService.Edit body) {
-		return dto(service.edit(id, body));
+		return dto(pushIfEvent(service.edit(id, body)));
 	}
 
 	@PostMapping("/api/approvals/{id}/reject")
@@ -102,12 +110,23 @@ public class ApprovalController {
 		return service.updateAutonomy(body);
 	}
 
+	/** 사람이 승인한 일정은 구글에 다시 승인받지 않고 바로 쓴다. 자율 단계의 자동 승인은 여기를 지나지 않는다. */
+	private Item pushIfEvent(Item item) {
+		if (item.type().equals("event")) {
+			schedule.markDirect(item.refId());
+			google.push(item.refId());
+		}
+		return item;
+	}
+
 	private ApprovalDto dto(Item item) {
-		Document document = documents.get(item.documentId());
+		// 구글 쓰기 항목은 문서에 속하지 않는다.
+		Document document = item.documentId() == null ? null : documents.get(item.documentId());
 		String bodyOriginal = null;
 		ReceiptController.ReceiptDto receipt = null;
-		DocumentController.TaskDto task = null;
-		DocumentController.EventDto event = null;
+		ScheduleDtos.TaskDto task = null;
+		ScheduleDtos.EventDto event = null;
+		String calendarOp = null;
 		String category = null;
 		Float confidence = null;
 		String evidence = null;
@@ -115,22 +134,18 @@ public class ApprovalController {
 			case "draft" -> bodyOriginal = document.getDraftBody();
 			case "receipt" -> receipt = receipts.find(item.refId()).map(ReceiptController::dto).orElse(null);
 			case "task" -> {
-				task = extractions.tasks(item.documentId())
-					.stream()
-					.filter(t -> t.id() == item.refId())
-					.map(t -> DocumentController.dto(t, item))
-					.findFirst()
-					.orElse(null);
+				task = schedule.task(item.refId()).map(ScheduleDtos::task).orElse(null);
 				evidence = task == null ? null : task.evidence();
 			}
 			case "event" -> {
-				event = extractions.events(item.documentId())
-					.stream()
-					.filter(e -> e.id() == item.refId())
-					.map(e -> DocumentController.dto(e, item))
-					.findFirst()
+				event = schedule.event(item.refId())
+					.map(e -> ScheduleDtos.event(e, schedule.registeredEvents()))
 					.orElse(null);
 				evidence = event == null ? null : event.evidence();
+			}
+			case "calendar" -> {
+				calendarOp = calendar.write(item.refId()).op();
+				event = ScheduleDtos.event(calendar.event(item.refId()), schedule.registeredEvents());
 			}
 			default -> {
 				category = document.getCategory();
@@ -139,7 +154,7 @@ public class ApprovalController {
 		}
 		return new ApprovalDto(item.id(), item.type(), item.status(), item.autonomy(), item.documentId(),
 				service.title(item), kst(item.createdAt()), bodyOriginal, item.bodyFinal(), receipt, task, event,
-				item.suggestedCategory(), category, confidence, evidence);
+				calendarOp, item.suggestedCategory(), category, confidence, evidence);
 	}
 
 	private static ActionDto dto(Action a) {

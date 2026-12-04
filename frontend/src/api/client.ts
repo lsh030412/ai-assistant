@@ -32,6 +32,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     const body = (await response.json().catch(() => null)) as ErrorBody | null;
     throw new ApiError(response.status, body);
   }
+  // 삭제는 본문 없이 204로 끝난다.
+  if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
 
@@ -133,3 +135,37 @@ export const executePlan = (id: number) => request<Plan>(`/api/agent/plans/${id}
 export const getGmailStatus = () => request<IntegrationStatus>('/api/gmail/status');
 export const getGmailConnect = () => request<{ authUrl: string }>('/api/gmail/connect');
 export const syncGmail = () => request<GmailSyncResult>('/api/gmail/sync', { method: 'POST' });
+
+export type CalendarEvent = components['schemas']['Event'];
+export type EventInput = components['schemas']['EventInput'];
+export type CalendarTask = components['schemas']['Task'];
+export type TaskInput = components['schemas']['TaskInput'];
+export type CalendarSyncResult =
+  paths['/api/calendar/google/sync']['post']['responses'][200]['content']['application/json'];
+export type IcsImportResult =
+  paths['/api/calendar/import.ics']['post']['responses'][200]['content']['application/json'];
+
+export const listEvents = () => request<{ items: CalendarEvent[]; total: number }>('/api/events');
+export const createEvent = (input: EventInput) => request<CalendarEvent>('/api/events', sendJson('POST', input));
+export const updateEvent = (id: number, input: EventInput) =>
+  request<CalendarEvent>(`/api/events/${id}`, sendJson('PUT', input));
+export const deleteEvent = (id: number) => request<void>(`/api/events/${id}`, { method: 'DELETE' });
+
+export const listTasks = () => request<{ items: CalendarTask[]; total: number }>('/api/tasks');
+export const createTask = (input: TaskInput) => request<CalendarTask>('/api/tasks', sendJson('POST', input));
+export const updateTask = (id: number, input: TaskInput) =>
+  request<CalendarTask>(`/api/tasks/${id}`, sendJson('PUT', input));
+export const deleteTask = (id: number) => request<void>(`/api/tasks/${id}`, { method: 'DELETE' });
+
+export const getCalendarStatus = () => request<IntegrationStatus>('/api/calendar/google/status');
+export const getCalendarConnect = () =>
+  request<{ authUrl: string }>('/api/calendar/google/connect', { method: 'POST' });
+export const syncCalendar = () => request<CalendarSyncResult>('/api/calendar/google/sync', { method: 'POST' });
+
+export const icsExportUrl = () => `${apiBase()}/api/calendar/export.ics`;
+
+export function importIcs(file: File): Promise<IcsImportResult> {
+  const form = new FormData();
+  form.append('file', file);
+  return request<IcsImportResult>('/api/calendar/import.ics', { method: 'POST', body: form });
+}
