@@ -902,9 +902,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 모델 모드 조회 */
+        /**
+         * 모델 모드 조회
+         * @description **mode** (처음 값 auto)
+         *     - cloud: 모두 클라우드. 보내기 전에 마스킹한다.
+         *     - local: 모두 이 컴퓨터의 모델. 이미지 글자 읽기(외부 OCR)도 하지 않아 이미지 문서는 FAILED가 된다.
+         *     - auto: 민감으로 판정한 입력은 로컬, 나머지는 클라우드(마스킹).
+         *     **민감 판정(규칙):** 모델에 넣을 자료에 주민등록번호·카드번호·계좌번호 모양이나
+         *     "주민등록", "통장 사본", "급여", "연봉", "진단", "비밀번호", "대외비" 중 하나가 있으면 민감.
+         *     **마스킹(클라우드로 보낼 때):** 주민등록번호·카드번호·계좌번호·전화번호·메일 주소를 자리표시로 바꿔 보내고,
+         *     응답의 자리표시는 서버가 되돌린다. **사람 이름·주소는 가리지 않는다.**
+         *     **로컬이 필요한 입력은 로컬 모델이 안 되어도 클라우드로 보내지 않는다.** 그 작업은 실패한다
+         *     (문서는 FAILED, 질문·계획은 503, 브리핑은 규칙 글, 말투 규칙은 생기지 않음).
+         *     검색용 임베딩은 모드와 관계없이 로컬이다. 자동 모드의 이미지는 글자를 읽기 전에는 판정할 수 없어 외부 OCR로 간다.
+         */
         get: operations["getSettingsModel"];
-        /** 모델 모드 변경 (다음 호출부터 적용) */
+        /**
+         * 모델 모드 변경 (다음 호출부터 적용)
+         * @description mode만 바꾼다. 다른 항목은 보내도 무시한다.
+         */
         put: operations["putSettingsModel"];
         post?: never;
         delete?: never;
@@ -920,7 +936,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 외부 전송 로그 */
+        /**
+         * 모델·OCR 호출 로그 (새 것부터 최대 200개)
+         * @description 호출을 시도할 때마다 한 줄(재시도 포함, 캐시로 답한 것은 없음). 외부 OCR 호출도 남긴다(purpose=ocr).
+         *     **보내거나 받은 내용은 저장하지 않는다.** total은 저장된 전체 줄 수.
+         */
         get: operations["getLlmLogs"];
         put?: never;
         post?: never;
@@ -1359,6 +1379,10 @@ export interface components {
         ModelSettings: {
             /** @enum {string} */
             mode: "cloud" | "local" | "auto";
+            /** @description 로컬 모델 이름(서버 설정) */
+            localModel?: string;
+            /** @description 지금 로컬 모델에 접속할 수 있고 그 모델이 있는지 */
+            localAvailable?: boolean;
         };
         LlmCallLog: {
             /** Format: int64 */
@@ -1367,13 +1391,12 @@ export interface components {
             at: string;
             model: components["schemas"]["ProcessedModel"];
             modelName?: string;
-            /** @example classify */
-            purpose: string;
+            /** @enum {string} */
+            purpose: "understanding" | "category-check" | "ask" | "plan" | "draft" | "briefing" | "style" | "ocr";
+            /** @description 가린 것이 하나라도 있었는지 */
             masked: boolean;
-            /** @description 전송한 내용의 요약 (원문 전체가 아님) */
-            sentSummary?: string;
-            /** Format: int64 */
-            documentId?: number | null;
+            maskedCount?: number;
+            success: boolean;
         };
     };
     responses: {
@@ -2909,6 +2932,7 @@ export interface operations {
                     "application/json": components["schemas"]["ModelSettings"];
                 };
             };
+            400: components["responses"]["Error"];
         };
     };
     getLlmLogs: {
