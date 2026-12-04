@@ -58,7 +58,7 @@ export default function Ask() {
 
   return (
     <>
-      <h1>Ask</h1>
+      <h1>물어보기</h1>
       <form onSubmit={(event) => void submit(event)} className="ask-form">
         <label>
           질문

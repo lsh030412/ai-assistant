@@ -97,7 +97,7 @@ export default function Calendar() {
 
   return (
     <div className="detail">
-      <h1>Calendar</h1>
+      <h1>일정</h1>
       <div className="calendar-bar">
         <button type="button" aria-label="이전 달" onClick={() => setMonth(addMonths(month, -1))}>
           ‹

@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import App from './App';
@@ -20,18 +20,27 @@ afterEach(() => {
 });
 
 it.each([
-  ['/', 'Inbox'],
-  ['/approvals', 'Approvals'],
-  ['/ask', 'Ask'],
-  ['/agent', 'Agent'],
-  ['/calendar', 'Calendar'],
-  ['/alerts', 'Alerts'],
-  ['/settings', 'Settings'],
+  ['/', '오늘 할 일을 확인하고 있어요'],
+  ['/inbox', '받은 자료'],
+  ['/approvals', '승인'],
+  ['/ask', '물어보기'],
+  ['/agent', '일 맡기기'],
+  ['/calendar', '일정'],
+  ['/alerts', '알림'],
+  ['/settings', '설정'],
   ['/nowhere', '페이지를 찾을 수 없습니다'],
 ])('%s 경로는 %s 화면을 보여 준다', (path, heading) => {
   vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
   renderAt(path);
   expect(screen.getByRole('heading', { level: 1, name: heading })).toBeTruthy();
+});
+
+it('왼쪽 메뉴는 여섯 개이고 지금 화면의 메뉴를 표시한다', () => {
+  vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
+  renderAt('/agent');
+  const links = within(screen.getByRole('navigation', { name: '주 메뉴' })).getAllByRole('link');
+  expect(links.map((link) => link.textContent)).toEqual(['홈', '받은 자료', '승인', '일정', '물어보기', '설정']);
+  expect(links[4].getAttribute('aria-current')).toBe('page');
 });
 
 it('발송 버튼이 없다', () => {

@@ -5,11 +5,6 @@
   margin-bottom: 12px;
 }
 
-.tabs [aria-selected='true'] {
-  font-weight: bold;
-  border-bottom: 3px solid #2563eb;
-}
-
 .approval {
   border: 1px solid #e2e8f0;
   border-radius: 8px;

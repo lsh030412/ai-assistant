@@ -1,18 +1,13 @@
 .dropzone {
-  border: 2px dashed #999;
-  border-radius: 8px;
+  border: 2px dashed #d1d6db;
+  border-radius: 14px;
   padding: 16px;
   margin: 8px 0;
 }
 
 .dropzone.dragging {
-  border-color: #2563eb;
-  background: #eff6ff;
-}
-
-.hint {
-  color: #555;
-  font-size: 0.9em;
+  border-color: var(--blue);
+  background: var(--blue-soft);
 }
 
 .failures {

@@ -49,7 +49,7 @@ export default function Settings() {
 
   return (
     <>
-      <h1>Settings</h1>
+      <h1>설정</h1>
       <h2>자율 단계</h2>
       {!settings && !error && <p role="status">설정을 불러오는 중…</p>}
       {settings &&

@@ -45,7 +45,7 @@ function renderDetail(id = '7', search = '') {
     <MemoryRouter initialEntries={[`/documents/${id}${search}`]}>
       <Routes>
         <Route path="/documents/:id" element={<DocumentDetail />} />
-        <Route path="/" element={<h1>Inbox</h1>} />
+        <Route path="/inbox" element={<h1>받은 자료</h1>} />
       </Routes>
     </MemoryRouter>,
   );
@@ -185,7 +185,7 @@ it('없는 문서는 찾을 수 없다고 알려 준다', async () => {
   renderDetail('999');
 
   expect((await screen.findByRole('alert')).textContent).toContain('문서를 찾을 수 없습니다');
-  expect(screen.getByRole('link', { name: 'Inbox로 돌아가기' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: '받은 자료로 돌아가기' })).toBeTruthy();
 });
 
 it('서버에 연결하지 못하면 오류를 보여 주고 다시 불러올 수 있다', async () => {

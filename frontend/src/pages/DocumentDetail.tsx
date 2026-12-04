@@ -132,7 +132,7 @@ function DocumentDetail({ id }: { id: string }) {
           </button>
         )}
         <p>
-          <Link to="/">Inbox로 돌아가기</Link>
+          <Link to="/inbox">받은 자료로 돌아가기</Link>
         </p>
       </div>
     );
@@ -148,7 +148,7 @@ function DocumentDetail({ id }: { id: string }) {
   return (
     <article className="detail">
       <p>
-        <Link to="/">← Inbox</Link>
+        <Link to="/inbox">← 받은 자료</Link>
       </p>
       <h1>{doc.title ?? doc.originalFilename ?? `문서 ${doc.id}`}</h1>
       <p className="detail-meta">

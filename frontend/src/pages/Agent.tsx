@@ -198,7 +198,7 @@ export default function Agent() {
 
   return (
     <>
-      <h1>Agent</h1>
+      <h1>일 맡기기</h1>
       <form onSubmit={(event) => void submit(event)} className="agent-form">
         <label>
           명령

@@ -94,7 +94,7 @@ export default function Alerts() {
 
   return (
     <div className="detail">
-      <h1>Alerts</h1>
+      <h1>알림</h1>
 
       <section aria-label="오늘 브리핑">
         <h2>오늘 브리핑{briefing && ` · ${briefing.date}`}</h2>
