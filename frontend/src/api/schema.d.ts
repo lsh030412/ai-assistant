@@ -484,7 +484,19 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 알림 목록 (우선순위 순) */
+        /**
+         * 알림 목록 (우선순위 순)
+         * @description 부를 때마다 아래 규칙으로 먼저 점검하므로 목록은 지금 상태다. 날짜는 한국 시간.
+         *
+         *     | kind | 오르는 조건 | priority (높을수록 먼저) | 대상 |
+         *     |---|---|---|---|
+         *     | DEADLINE | 등록됐고 끝내지 않은 할 일의 마감이 내일까지(지난 것 포함) | 지남 100+지난 일수(최대 120), 오늘 90, 내일 70 | task |
+         *     | EVENT_CONFLICT | 등록된 시각 있는 일정 두 개가 겹치고, 겹침이 지금부터 7일 안 | 오늘·내일 85, 그 뒤 60. 일정 쌍마다 하나 | event |
+         *     | UNANSWERED | 답장이 필요한 메일(eml, READY)을 받은 지 24시간이 넘었고 확정한(APPROVED·EDITED) 초안이 없음 | 50+지난 일수×5(최대 80) | document |
+         *
+         *     조건이 없어지면 DONE이 되고, 다시 생기면 ACTIVE가 된다. 미룬 알림은 `snoozedUntil`이 지나면 ACTIVE로 보인다.
+         *     승인 대기 중인 AI 할 일·일정은 알림 대상이 아니다.
+         */
         get: operations["getAlerts"];
         put?: never;
         post?: never;
@@ -503,7 +515,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 알림 미루기 */
+        /**
+         * 알림 미루기
+         * @description until까지 SNOOZED. 이미 미룬 알림은 새 시각으로 바꾼다.
+         */
         post: operations["postAlertsByIdSnooze"];
         delete?: never;
         options?: never;
@@ -520,7 +535,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 수동 점검 (시연용, 스케줄과 무관하게 즉시) */
+        /**
+         * 수동 점검 (시연용, 스케줄과 무관하게 즉시)
+         * @description 서버는 10분마다 스스로 점검한다. 이 요청과 주기 점검은 구글 캘린더가 연결돼 있으면 먼저 동기화한다
+         *     (`/api/calendar/google/sync`와 같은 동작, 실패해도 점검은 계속). `created`는 이번에 새로 ACTIVE가 된 알림 수다.
+         */
         post: operations["postAlertsScan"];
         delete?: never;
         options?: never;
@@ -535,7 +554,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 오늘 브리핑 */
+        /**
+         * 오늘 브리핑
+         * @description 대상은 규칙으로 고르고(지금 ACTIVE인 알림과 오늘 일정) 문장만 언어 모델이 쓴다.
+         *     모델에는 종류·제목·날짜·시각만 보낸다(본문·보낸 사람·주소·근거는 보내지 않음). 대상이 같으면 만들어 둔 글을 다시 쓰고,
+         *     바뀌면 새로 만든다. 대상이 없거나 모델을 쓸 수 없으면 규칙으로 만든 글을 돌려준다(`source: rule`). 오류를 내지 않는다.
+         */
         get: operations["getBriefingToday"];
         put?: never;
         post?: never;
@@ -1284,12 +1308,20 @@ export interface components {
             date: string;
             /** @description 문장은 LLM, 대상 선정은 규칙 */
             text: string;
-            counts?: {
-                dueToday?: number;
-                needReply?: number;
-                eventsTomorrow?: number;
+            /**
+             * @description 글을 누가 만들었는지
+             * @enum {string}
+             */
+            source: "llm" | "rule";
+            counts: {
+                /** @description 오늘까지 마감인(지난 것 포함) 할 일 */
+                dueToday: number;
+                needReply: number;
+                eventsToday: number;
+                eventsTomorrow: number;
+                conflicts: number;
             };
-            alerts?: components["schemas"]["Alert"][];
+            alerts: components["schemas"]["Alert"][];
         };
         StyleRule: {
             /** Format: int64 */
@@ -2012,7 +2044,9 @@ export interface operations {
     };
     getAlerts: {
         parameters: {
-            query?: never;
+            query?: {
+                status?: "ACTIVE" | "SNOOZED" | "DONE";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -2029,6 +2063,15 @@ export interface operations {
                         items: components["schemas"]["Alert"][];
                         total: number;
                     };
+                };
+            };
+            /** @description `INVALID`. status가 목록에 없음 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -2060,6 +2103,33 @@ export interface operations {
                     "application/json": components["schemas"]["Alert"];
                 };
             };
+            /** @description `INVALID`. until이 없거나 지금보다 앞 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `NOT_FOUND` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `CONFLICT`. 이미 DONE인 알림 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     postAlertsScan: {
@@ -2078,7 +2148,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        created?: number;
+                        created: number;
                     };
                 };
             };
