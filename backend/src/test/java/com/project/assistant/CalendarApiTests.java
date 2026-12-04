@@ -208,22 +208,70 @@ class CalendarApiTests extends ScheduleTestBase {
 	}
 
 	@Test
-	void appEventsAreNotImportedBackAndSurviveRemovalInGoogle() throws Exception {
+	void appEventsFollowChangesAndRemovalMadeInGoogle() throws Exception {
 		connect();
 		create("앱 일정", "2026-12-08T14:00:00+09:00", null);
 		sync();
 		approve(approval("calendar", "PENDING"));
 		String googleId = calendar.events().keySet().iterator().next();
 
-		calendar.changed(new Remote(googleId, false, body("구글에서 바꿈", "2026-12-08T14:00:00+09:00")));
+		// 앱이 쓴 것이 그대로 돌아오면(끝 시각은 구글이 1시간으로) 바꾸지 않는다.
+		calendar.changed(new Remote(googleId, false, body("앱 일정", "2026-12-08T14:00:00+09:00")));
 		assertThat(sync().path("skippedDuplicates").asInt()).isEqualTo(1);
-		assertThat(only().path("title").asString()).isEqualTo("앱 일정");
+		assertThat(only().path("end").isNull() || only().path("end").isMissingNode()).isTrue();
+
+		calendar.changed(new Remote(googleId, false, body("구글에서 바꿈", "2026-12-09T16:00:00+09:00")));
+		JsonNode result = sync();
+		assertThat(result.path("imported").asInt()).isEqualTo(1);
+		assertThat(result.path("exportedOrPending").asInt()).isZero();
+		assertThat(only().path("title").asString()).isEqualTo("구글에서 바꿈");
+		assertThat(only().path("start").asString()).startsWith("2026-12-09T16:00");
+		assertThat(only().path("origin").asString()).isEqualTo("manual");
+		assertThat(only().path("syncState").asString()).isEqualTo("SYNCED");
 
 		calendar.changed(new Remote(googleId, true, null));
-		JsonNode result = sync();
+		result = sync();
 		assertThat(result.path("removed").asInt()).isEqualTo(1);
 		assertThat(result.path("exportedOrPending").asInt()).isZero();
-		assertThat(only().path("syncState").asString()).isEqualTo("LOCAL_ONLY");
+		assertThat(getJson("/api/events").path("total").asInt()).isZero();
+	}
+
+	@Test
+	void unsentAppChangesWinOverGoogle() throws Exception {
+		connect();
+		long id = create("원래", "2026-12-08T14:00:00+09:00", null).path("id").asLong();
+		sync();
+		approve(approval("calendar", "PENDING"));
+		String googleId = calendar.events().keySet().iterator().next();
+		put("/api/events/" + id, event("앱에서 고침", "2026-12-08T15:00:00+09:00", null));
+
+		calendar.changed(new Remote(googleId, false, body("구글에서 고침", "2026-12-08T17:00:00+09:00")));
+		sync();
+		assertThat(only().path("title").asString()).isEqualTo("앱에서 고침");
+
+		// 승인 대기 중에 구글에서 지워지면: 일정을 남기고 새로 올리는 것으로 바꾼다.
+		calendar.changed(new Remote(googleId, true, null));
+		sync();
+		assertThat(only().path("title").asString()).isEqualTo("앱에서 고침");
+		assertThat(approval("calendar", "PENDING").path("calendarOp").asString()).isEqualTo("CREATE");
+	}
+
+	@Test
+	void undoingAWriteDoesNotPullTheOldValueBackIntoTheApp() throws Exception {
+		connect();
+		long id = create("원래", "2026-12-08T14:00:00+09:00", null).path("id").asLong();
+		sync();
+		approve(approval("calendar", "PENDING"));
+		String googleId = calendar.events().keySet().iterator().next();
+		put("/api/events/" + id, event("새 제목", "2026-12-08T14:00:00+09:00", null));
+		sync();
+		approve(approval("calendar", "PENDING"));
+		assertThat(undo(lastAction()).statusCode()).isEqualTo(200);
+
+		calendar.changed(new Remote(googleId, false, body("원래", "2026-12-08T14:00:00+09:00")));
+		sync();
+
+		assertThat(only().path("title").asString()).isEqualTo("새 제목");
 	}
 
 	@Test

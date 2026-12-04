@@ -2,6 +2,7 @@ package com.project.assistant.calendar;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Objects;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -11,6 +12,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.project.assistant.approval.ApprovalService;
 import com.project.assistant.common.ApiException;
+import com.project.assistant.common.Zones;
 import com.project.assistant.schedule.EventRow;
 import com.project.assistant.schedule.ScheduleStore;
 
@@ -26,9 +28,6 @@ public class CalendarSync {
 	}
 
 	private record Imported(int imported, int skipped, int removed) {
-	}
-
-	private record Known(long id, String origin, boolean deleted) {
 	}
 
 	private final CalendarGateway gateway;
@@ -77,9 +76,9 @@ public class CalendarSync {
 		int skipped = 0;
 		int removed = 0;
 		for (CalendarGateway.Remote item : items) {
-			Known known = known(item.id());
+			Long id = known(item.id());
 			CalendarGateway.Body body = item.body();
-			if (known == null) {
+			if (id == null) {
 				if (item.cancelled()) {
 					continue;
 				}
@@ -88,36 +87,67 @@ public class CalendarSync {
 					skipped++;
 					continue;
 				}
-				long id = store.insertEvent(body.title(), body.start(), body.end(), body.allDay(), body.location(),
-						body.note(), "google");
-				jdbc.update("UPDATE events SET google_event_id = ? WHERE id = ?", item.id(), id);
+				long created = store.insertEvent(body.title(), body.start(), body.end(), body.allDay(),
+						body.location(), body.note(), "google");
+				jdbc.update("UPDATE events SET google_event_id = ? WHERE id = ?", item.id(), created);
 				imported++;
+				continue;
 			}
-			else if (known.origin().equals("google")) {
+			EventRow event = store.event(id).orElseThrow();
+			if (event.origin().equals("google")) {
 				if (item.cancelled()) {
-					jdbc.update("DELETE FROM events WHERE id = ?", known.id());
+					jdbc.update("DELETE FROM events WHERE id = ?", id);
 					removed++;
 				}
-				else if (changed(known.id(), body)) {
-					store.updateEvent(known.id(), body.title(), body.start(), body.end(), body.allDay(),
-							body.location(), body.note());
+				else if (changed(event, body)) {
+					update(id, body);
 					imported++;
+				}
+				else {
+					skipped++;
+				}
+				continue;
+			}
+			// 앱이 만든 일정. 아직 구글에 보내지 않은 앱의 변경(승인 대기 포함)이 있으면 앱 것을 남긴다.
+			boolean unsent = event.dirty() || event.pendingWrite();
+			if (event.deleted()) {
+				if (item.cancelled()) {
+					store.dropPendingWrites(id);
+					jdbc.update("UPDATE events SET google_event_id = NULL, dirty = FALSE WHERE id = ?", id);
 				}
 				else {
 					skipped++;
 				}
 			}
 			else if (item.cancelled()) {
-				// 구글에서 지운 앱 일정: 일정은 남기고 연결만 끊는다. 다시 고치기 전에는 올리지 않는다.
-				store.dropPendingWrites(known.id());
-				jdbc.update("UPDATE events SET google_event_id = NULL, dirty = FALSE WHERE id = ?", known.id());
-				removed++;
+				store.dropPendingWrites(id);
+				if (unsent) {
+					// 구글에서는 지워졌지만 앱에서 고쳤다: 일정을 남기고 새로 올릴 것으로 둔다.
+					jdbc.update("UPDATE events SET google_event_id = NULL, dirty = TRUE WHERE id = ?", id);
+					skipped++;
+				}
+				else {
+					// 행은 남긴다(승인 이력).
+					jdbc.update("UPDATE events SET google_event_id = NULL, dirty = FALSE, deleted_at = ? WHERE id = ?",
+							OffsetDateTime.now(), id);
+					removed++;
+				}
+			}
+			else if (!unsent && changed(asGoogleHasIt(event), body)) {
+				update(id, body);
+				imported++;
 			}
 			else {
 				skipped++;
 			}
 		}
 		return new Imported(imported, skipped, removed);
+	}
+
+	/** 구글의 값을 받아 적는다. 앱이 만든 일정도 다시 올릴 것이 아니므로 dirty를 끈다. */
+	private void update(long id, CalendarGateway.Body body) {
+		store.updateEvent(id, body.title(), body.start(), body.end(), body.allDay(), body.location(), body.note());
+		jdbc.update("UPDATE events SET dirty = FALSE WHERE id = ?", id);
 	}
 
 	private int export() {
@@ -144,10 +174,8 @@ public class CalendarSync {
 		return count;
 	}
 
-	private Known known(String googleEventId) {
-		return jdbc.query("SELECT id, origin, deleted_at FROM events WHERE google_event_id = ?",
-				(rs, i) -> new Known(rs.getLong("id"), rs.getString("origin"), rs.getObject("deleted_at") != null),
-				googleEventId)
+	private Long known(String googleEventId) {
+		return jdbc.queryForList("SELECT id FROM events WHERE google_event_id = ?", Long.class, googleEventId)
 			.stream()
 			.findFirst()
 			.orElse(null);
@@ -158,11 +186,42 @@ public class CalendarSync {
 				googleEventId) > 0;
 	}
 
-	private boolean changed(long id, CalendarGateway.Body body) {
-		EventRow e = store.event(id).orElseThrow();
-		return !(e.title().equals(body.title()) && e.start().isEqual(body.start()) && same(e.end(), body.end())
-				&& e.allDay() == body.allDay() && java.util.Objects.equals(e.location(), body.location())
-				&& java.util.Objects.equals(e.note(), body.note()));
+	private static CalendarGateway.Body stored(EventRow e) {
+		return new CalendarGateway.Body(e.title(), e.start(), e.end(), e.allDay(), e.location(), e.note());
+	}
+
+	/**
+	 * 앱 일정을 구글에 썼을 때 되돌아오는 모양. 이것과 다를 때만 구글에서 고친 것이다.
+	 * (구글은 끝 시각이 필요해 없으면 1시간으로 쓰고, 종일 일정은 날짜만 남는다.)
+	 */
+	private static CalendarGateway.Body asGoogleHasIt(EventRow e) {
+		OffsetDateTime start = e.allDay() ? midnight(e.start()) : e.start();
+		OffsetDateTime end;
+		if (e.allDay()) {
+			end = e.end() != null && midnight(e.end()).isAfter(start) ? midnight(e.end()) : null;
+		}
+		else {
+			end = e.end() == null ? e.start().plusHours(1) : e.end();
+		}
+		return new CalendarGateway.Body(e.title().strip(), start, end, e.allDay(), text(e.location()), text(e.note()));
+	}
+
+	private static OffsetDateTime midnight(OffsetDateTime time) {
+		return time.atZoneSameInstant(Zones.KST).toLocalDate().atStartOfDay(Zones.KST).toOffsetDateTime();
+	}
+
+	private static String text(String value) {
+		return value == null || value.isBlank() ? null : value.strip();
+	}
+
+	private static boolean changed(CalendarGateway.Body a, CalendarGateway.Body b) {
+		return !(a.title().equals(b.title()) && a.start().isEqual(b.start()) && same(a.end(), b.end())
+				&& a.allDay() == b.allDay() && Objects.equals(a.location(), b.location())
+				&& Objects.equals(a.note(), b.note()));
+	}
+
+	private static boolean changed(EventRow event, CalendarGateway.Body body) {
+		return changed(stored(event), body);
 	}
 
 	private static boolean same(OffsetDateTime a, OffsetDateTime b) {
