@@ -108,7 +108,9 @@ export default function Home() {
           </Value>
         </section>
         <section aria-label="이번 달 경비">
-          <p className="stat-name">이번 달 경비</p>
+          <p className="stat-name">
+            <Link to="/expenses">이번 달 경비</Link>
+          </p>
           <Value state={receipts}>
             {({ items }) => {
               const { total, count } = monthExpense(items, day.slice(0, 7));

@@ -148,7 +148,7 @@ function DocumentDetail({ id }: { id: string }) {
 
   return (
     <article className="detail">
-      <p>
+      <p className="back">
         <Link to="/inbox">← 받은 자료</Link>
       </p>
       <h1>{doc.title ?? doc.originalFilename ?? `문서 ${doc.id}`}</h1>
@@ -206,7 +206,7 @@ function DocumentDetail({ id }: { id: string }) {
             {tasks.length === 0 ? (
               <p>뽑힌 할 일이 없습니다.</p>
             ) : (
-              <ul>
+              <ul className="rows">
                 {tasks.map((task) => (
                   <li key={task.id}>
                     {task.title}
@@ -223,7 +223,7 @@ function DocumentDetail({ id }: { id: string }) {
             {events.length === 0 ? (
               <p>뽑힌 일정이 없습니다.</p>
             ) : (
-              <ul>
+              <ul className="rows">
                 {events.map((event) => (
                   <li key={event.id}>
                     {event.title} — {formatDateTime(event.start, event.allDay)}
@@ -242,7 +242,7 @@ function DocumentDetail({ id }: { id: string }) {
             {entities.length === 0 ? (
               <p>뽑힌 항목이 없습니다.</p>
             ) : (
-              <ul>
+              <ul className="rows">
                 {entities.map((entity) => (
                   <li key={entity.id}>
                     [{ENTITY_TYPE_LABEL[entity.type] ?? entity.type}] {entity.name}

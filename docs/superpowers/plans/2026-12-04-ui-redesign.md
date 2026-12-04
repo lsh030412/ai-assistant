@@ -42,10 +42,11 @@
 ### Task 3: 받은 자료·문서 상세·승인·영수증·실패 안내 (PR 2)
 **Files:** `Inbox`, `DocumentDetail`, `Approvals`, `ApprovalCard`, `ReceiptCard`, 새 `pages/failureMessage.ts`.
 **Interfaces:** `friendlyFailure(reason: string): string | null` — 429/한도, OCR 로컬 모드, 연결 실패를 쉬운 말로. 모르면 null(원문 그대로).
-- [ ] 테스트 먼저(friendlyFailure, 원문 접어 보기, 영수증 사진·값 나란히, "품목 합과 합계가 같아요")
-- [ ] 구현, 확인, 캡처, PR
+- [x] 테스트 먼저(friendlyFailure, 원문 접어 보기, 영수증 사진·값 나란히, "품목 합과 합계가 같아요")
+- [x] 구현, 확인, 캡처, PR
 
 ### Task 4: 경비·일정·물어보기·알림·설정 (PR 3)
 **Files:** 새 `pages/Expenses.tsx`·테스트, `Calendar`, `Ask`, `Agent`, `Alerts`, `Settings` 묶음, `Style`, `Logs`; `App`에 `/expenses`.
-- [ ] 경비 테스트 먼저(월 바꾸기, 합계·건수, 확인 대기 따로, "날짜 없음")
-- [ ] 구현, 확인, 캡처, PR, `docs/PROGRESS.md` 갱신
+- [x] 경비 테스트 먼저(월 바꾸기, 합계·건수, 확인 대기 따로, "날짜 없음")
+- [x] 구현, 확인, 캡처, PR
+- [ ] `docs/PROGRESS.md` 갱신(병합 뒤)

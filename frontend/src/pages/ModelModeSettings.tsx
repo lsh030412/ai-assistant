@@ -47,7 +47,7 @@ export default function ModelModeSettings() {
       <h2>모델 모드</h2>
       {settings &&
         MODES.map((mode) => (
-          <p key={mode.value}>
+          <p key={mode.value} className="mode-option">
             <label>
               <input
                 type="radio"

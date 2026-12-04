@@ -187,6 +187,7 @@ input[type='file']::file-selector-button {
   color: #4e5968;
   font-size: 12px;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .chip-blue {
@@ -223,6 +224,10 @@ main section.plain {
   gap: 8px;
 }
 
+.page-head {
+  margin-bottom: 14px;
+}
+
 .page-head h1 {
   margin-bottom: 4px;
 }
@@ -234,5 +239,49 @@ main section.plain {
 }
 
 button svg {
+  vertical-align: -3px;
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rows > li {
+  padding: 12px 0;
+  border-bottom: 1px solid #f2f4f6;
+}
+
+.rows > li:last-child {
+  border-bottom: 0;
+}
+
+blockquote {
+  margin: 6px 0 0;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: #f9fafb;
+  color: #4e5968;
+  font-size: 13px;
+}
+
+summary {
+  cursor: pointer;
+  color: var(--sub);
+  font-weight: 600;
+}
+
+code {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--bg);
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--blue);
   vertical-align: -3px;
 }

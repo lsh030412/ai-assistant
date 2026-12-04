@@ -1,0 +1,19 @@
+.rule-list {
+  display: grid;
+  gap: 12px;
+  margin: 14px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rule p {
+  margin: 0 0 8px;
+}
+
+.rule p:last-child {
+  margin: 0;
+}
+
+.rule-input {
+  width: 100%;
+}

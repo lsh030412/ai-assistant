@@ -7,6 +7,7 @@ import {
   HouseIcon,
   InboxIcon,
   MessageCircleIcon,
+  ReceiptTextIcon,
   SettingsIcon,
 } from 'lucide-react';
 import { listApprovals } from './api/client';
@@ -16,6 +17,7 @@ import Approvals from './pages/Approvals';
 import Ask from './pages/Ask';
 import Calendar from './pages/Calendar';
 import DocumentDetail from './pages/DocumentDetail';
+import Expenses from './pages/Expenses';
 import HealthStatus from './pages/HealthStatus';
 import Home from './pages/Home';
 import Inbox from './pages/Inbox';
@@ -29,6 +31,7 @@ const MENU = [
   { path: '/inbox', title: '받은 자료', Icon: InboxIcon, also: ['/documents'] },
   { path: '/approvals', title: '승인', Icon: CircleCheckIcon, also: [] },
   { path: '/calendar', title: '일정', Icon: CalendarIcon, also: [] },
+  { path: '/expenses', title: '경비', Icon: ReceiptTextIcon, also: [] },
   { path: '/ask', title: '물어보기', Icon: MessageCircleIcon, also: ['/agent'] },
   { path: '/settings', title: '설정', Icon: SettingsIcon, also: ['/style', '/logs'] },
 ];
@@ -93,6 +96,7 @@ export default function App() {
           <Route path="/agent" element={<Agent />} />
           <Route path="/calendar" element={<Calendar />} />
           <Route path="/alerts" element={<Alerts />} />
+          <Route path="/expenses" element={<Expenses />} />
           <Route path="/style" element={<Style />} />
           <Route path="/logs" element={<Logs />} />
           <Route path="/settings" element={<Settings />} />

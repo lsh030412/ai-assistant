@@ -4,6 +4,7 @@ import { APPROVAL_TYPE_LABEL } from './approvalLabels';
 import CalendarSettings from './CalendarSettings';
 import GmailSettings from './GmailSettings';
 import ModelModeSettings from './ModelModeSettings';
+import './Settings.css';
 
 const KEYS = ['draft', 'receipt', 'task', 'event', 'category', 'googleCalendarWrite'] as const;
 
@@ -50,13 +51,14 @@ export default function Settings() {
   return (
     <>
       <h1>설정</h1>
+      <section aria-label="자율 단계" className="settings">
       <h2>자율 단계</h2>
       {!settings && !error && <p role="status">설정을 불러오는 중…</p>}
       {settings &&
         KEYS.map((key) => (
-          <p key={key}>
+          <p key={key} className="setting-row">
             <label>
-              {KEY_LABEL[key]}{' '}
+              <span>{KEY_LABEL[key]}</span>{' '}
               <select value={settings[key] ?? 'APPROVAL'} onChange={(e) => void change(key, e.target.value as AutonomyLevel)}>
                 {Object.entries(LEVEL_LABEL).map(([value, label]) => (
                   <option key={value} value={value}>
@@ -75,6 +77,7 @@ export default function Settings() {
       )}
       {message && <p role="status">{message}</p>}
       {error && <p role="alert">{error}</p>}
+      </section>
       <ModelModeSettings />
       <GmailSettings />
       <CalendarSettings />

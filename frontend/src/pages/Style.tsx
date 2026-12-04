@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { deleteStyleRule, listStyleRules, updateStyleRule, type StyleRule } from '../api/client';
 import './Inbox.css';
 import './DocumentDetail.css';
+import './Style.css';
 
 const text = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -13,9 +14,9 @@ function Rule({ rule, busy, run }: { rule: StyleRule; busy: boolean; run: Run })
   const changed = draft.trim() !== rule.text;
 
   return (
-    <li>
+    <li className="card rule">
       <p>
-        <span className="badge">{rule.active ? '켜짐' : '꺼짐'}</span>{' '}
+        <span className={rule.active ? 'chip chip-green' : 'chip'}>{rule.active ? '켜짐' : '꺼짐'}</span>{' '}
         <span className="badge">{rule.scope ?? '모든 거래처'}</span>
       </p>
       <p>
@@ -23,7 +24,7 @@ function Rule({ rule, busy, run }: { rule: StyleRule; busy: boolean; run: Run })
           aria-label={`규칙 ${rule.id} 내용`}
           value={draft}
           maxLength={200}
-          size={60}
+          className="rule-input"
           onChange={(event) => setDraft(event.target.value)}
         />{' '}
         {changed && (
@@ -100,8 +101,8 @@ export default function Style() {
         새로 고침
       </button>
       {error && <p role="alert">{error}</p>}
-      {rules?.length === 0 && <p>아직 배운 규칙이 없습니다.</p>}
-      <ul>
+      {rules?.length === 0 && <p className="card empty">아직 배운 규칙이 없습니다.</p>}
+      <ul className="rule-list">
         {rules?.map((rule) => (
           // 내용을 저장하면 입력칸도 새 값으로 다시 만든다.
           <Rule key={`${rule.id}:${rule.text}`} rule={rule} busy={busy} run={run} />
