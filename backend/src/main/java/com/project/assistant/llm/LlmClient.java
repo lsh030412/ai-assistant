@@ -69,9 +69,15 @@ public class LlmClient {
 
 	/** 로컬이 필요한 호출은 실패해도 클라우드로 대신 보내지 않는다. */
 	public String complete(Route route, String purpose, String system, String user) throws LlmException {
+		return complete(route, purpose, system, user, null);
+	}
+
+	/** @param localSchema 로컬 모델의 답 모양을 강제할 JSON 스키마. 클라우드 호출에는 쓰지 않는다. */
+	public String complete(Route route, String purpose, String system, String user, String localSchema)
+			throws LlmException {
 		if (route.local()) {
 			synchronized (localLock) {
-				return attempt(route, purpose, system, user, 0, Math.min(2, maxAttempts), 0);
+				return attempt(route, purpose, system, user, localSchema, 0, Math.min(2, maxAttempts), 0);
 			}
 		}
 		PiiMasker masker = new PiiMasker();
@@ -79,13 +85,13 @@ public class LlmClient {
 		String maskedUser = masker.mask(user);
 		synchronized (cloudLock) {
 			return masker.restore(
-					attempt(route, purpose, maskedSystem, maskedUser, masker.count(), maxAttempts, minIntervalMs));
+					attempt(route, purpose, maskedSystem, maskedUser, null, masker.count(), maxAttempts, minIntervalMs));
 		}
 	}
 
 	/** 다시 시도할 만한 실패는 간격을 늘려 attempts번까지 시도한다. 시도마다 로그를 남긴다. */
-	private String attempt(Route route, String purpose, String system, String user, int masked, int attempts,
-			long interval) throws LlmException {
+	private String attempt(Route route, String purpose, String system, String user, String localSchema, int masked,
+			int attempts, long interval) throws LlmException {
 		LlmException last = null;
 		for (int attempt = 1; attempt <= attempts; attempt++) {
 			if (!route.local()) {
@@ -93,7 +99,8 @@ public class LlmClient {
 				lastCallAt = System.currentTimeMillis();
 			}
 			try {
-				String reply = route.local() ? local.complete(system, user) : cloud.complete(system, user);
+				String reply = !route.local() ? cloud.complete(system, user)
+						: localSchema == null ? local.complete(system, user) : local.complete(system, user, localSchema);
 				logs.add(route.location(), route.model(), purpose, masked, true);
 				return reply;
 			}

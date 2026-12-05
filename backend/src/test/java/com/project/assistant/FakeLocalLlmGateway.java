@@ -14,6 +14,8 @@ public class FakeLocalLlmGateway implements LocalLlmGateway {
 
 	private volatile boolean down;
 
+	private volatile String schema;
+
 	public void respondWith(FakeLlmGateway.Handler handler) {
 		this.handler = handler;
 	}
@@ -25,7 +27,13 @@ public class FakeLocalLlmGateway implements LocalLlmGateway {
 	public void reset() {
 		handler = null;
 		down = false;
+		schema = null;
 		calls.clear();
+	}
+
+	/** 마지막으로 강제한 답 모양 */
+	public String schema() {
+		return schema;
 	}
 
 	public List<FakeLlmGateway.Call> calls() {
@@ -49,6 +57,12 @@ public class FakeLocalLlmGateway implements LocalLlmGateway {
 		}
 		calls.add(new FakeLlmGateway.Call(system, user));
 		return handler == null ? "{}" : handler.respond(system, user);
+	}
+
+	@Override
+	public String complete(String system, String user, String schema) throws LlmException {
+		this.schema = schema;
+		return complete(system, user);
 	}
 
 }

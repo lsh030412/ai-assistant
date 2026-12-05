@@ -83,6 +83,20 @@ class MemoryApiTests extends ApiTestSupport {
 		assertThat(citation.path("snippet").asString()).contains("선물상자는  개당");
 	}
 
+	/** 작은 로컬 모델은 답 모양을 강제하지 않으면 받은 입력을 그대로 베껴 쓴다. */
+	@Test
+	void theLocalModelIsGivenTheAnswerShape() throws Exception {
+		waitForChunks(uploadMail());
+		jdbc.update("UPDATE model_settings SET mode = 'local'");
+		localLlm.respondWith((system, user) -> "{\"found\":false,\"answer\":null,\"citations\":[]}");
+
+		assertThat(askQuestion().statusCode()).isEqualTo(200);
+
+		assertThat(localLlm.schema()).isNotNull();
+		assertThat(JSON.readTree(localLlm.schema()).path("required").toString())
+			.contains("found", "answer", "citations");
+	}
+
 	@Test
 	void notFoundWhenTheQuoteIsNotInTheSource() throws Exception {
 		uploadMail();

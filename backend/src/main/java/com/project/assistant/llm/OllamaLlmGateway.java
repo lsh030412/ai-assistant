@@ -79,10 +79,20 @@ public class OllamaLlmGateway implements LocalLlmGateway {
 
 	@Override
 	public String complete(String system, String user) throws LlmException {
+		return complete(system, user, null);
+	}
+
+	@Override
+	public String complete(String system, String user, String schema) throws LlmException {
 		ObjectNode body = json.createObjectNode();
 		body.put("model", model);
 		body.put("stream", false);
-		body.put("format", "json");
+		if (schema == null) {
+			body.put("format", "json");
+		}
+		else {
+			body.set("format", json.readTree(schema));
+		}
 		// 생각 과정을 먼저 쓰는 모델은 끈다(느리고 JSON을 못 채운다).
 		body.put("think", false);
 		body.put("keep_alive", keepAlive);

@@ -90,10 +90,13 @@ def main():
     process = backend({}, workdir)
     try:
         ids = {upload(path): path.stem.split("_")[0] for path in samples}
-        for _ in range(120):
+        # 민감 문서는 이 단계에서도 로컬 모델로 처리돼 몇 분 걸린다. 다 끝나기 전에 넘어가면 질문과 처리가 섞인다.
+        for _ in range(900):
             if psql("SELECT count(*) FROM documents WHERE status IN ('UPLOADED','PROCESSING')") == "0":
                 break
             time.sleep(1)
+        else:
+            sys.exit("15분 안에 문서 읽기가 끝나지 않았습니다.")
     finally:
         stop(process)
     psql("UPDATE documents SET status = 'READY', failure_reason = NULL WHERE raw_text IS NOT NULL")

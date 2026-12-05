@@ -10,4 +10,9 @@ public interface LocalLlmGateway {
 
 	String complete(String system, String user) throws LlmException;
 
+	/** 답의 모양을 JSON 스키마로 강제한다. 강제할 수 없는 구현은 그냥 부른다. */
+	default String complete(String system, String user, String schema) throws LlmException {
+		return complete(system, user);
+	}
+
 }

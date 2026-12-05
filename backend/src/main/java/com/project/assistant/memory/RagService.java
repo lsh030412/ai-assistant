@@ -50,6 +50,18 @@ public class RagService {
 			답이 없으면 {"found": false, "answer": null, "citations": []}
 			""";
 
+	/** 로컬 모델(qwen3:4b)은 모양을 강제하지 않으면 받은 JSON을 그대로 베껴 쓴다. */
+	private static final String ANSWER_SCHEMA = """
+			{"type": "object",
+			 "properties": {
+			   "found": {"type": "boolean"},
+			   "answer": {"type": ["string", "null"]},
+			   "citations": {"type": "array", "items": {"type": "object",
+			     "properties": {"chunkId": {"type": "integer"}, "quote": {"type": "string"}},
+			     "required": ["chunkId", "quote"]}}},
+			 "required": ["found", "answer", "citations"]}
+			""";
+
 	/** 계약의 Citation */
 	public record Citation(long documentId, long chunkId, String snippet, String title, String fileType,
 			OffsetDateTime receivedAt) {
@@ -118,7 +130,8 @@ public class RagService {
 		input.put("question", question);
 		input.put("sources", sources);
 		try {
-			JsonNode reply = json.readTree(llm.complete(route, "ask", SYSTEM, json.writeValueAsString(input)));
+			JsonNode reply = json.readTree(
+					llm.complete(route, "ask", SYSTEM, json.writeValueAsString(input), ANSWER_SCHEMA));
 			if (reply.isObject() && reply.has("found")) {
 				return reply;
 			}
