@@ -1,6 +1,8 @@
 package com.project.assistant;
 
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import com.project.assistant.llm.LlmException;
@@ -26,6 +28,12 @@ public class FakeLlmGateway implements LlmGateway {
 
 	private final List<Call> calls = new CopyOnWriteArrayList<>();
 
+	private final Map<String, LlmException> failingModels = new ConcurrentHashMap<>();
+
+	public void failModel(String model, LlmException failure) {
+		failingModels.put(model, failure);
+	}
+
 	public void respondWith(Handler handler) {
 		this.handler = handler;
 	}
@@ -37,6 +45,7 @@ public class FakeLlmGateway implements LlmGateway {
 	public void reset() {
 		this.handler = (system, user) -> EMPTY_RESULT;
 		calls.clear();
+		failingModels.clear();
 	}
 
 	public List<Call> calls() {
@@ -57,6 +66,15 @@ public class FakeLlmGateway implements LlmGateway {
 	public String complete(String system, String user) throws LlmException {
 		calls.add(new Call(system, user));
 		return handler.respond(system, user);
+	}
+
+	@Override
+	public String complete(String model, String system, String user) throws LlmException {
+		LlmException failure = failingModels.get(model);
+		if (failure != null) {
+			throw failure;
+		}
+		return complete(system, user);
 	}
 
 }

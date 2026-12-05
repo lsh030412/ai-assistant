@@ -18,4 +18,9 @@ public interface LlmGateway {
 	 */
 	String complete(String system, String user) throws LlmException;
 
+	/** 예비 모델로 부를 때 쓴다. 모델을 고를 수 없는 구현은 자기 모델로 답한다. */
+	default String complete(String model, String system, String user) throws LlmException {
+		return complete(system, user);
+	}
+
 }
