@@ -60,7 +60,7 @@ export default function App() {
   return (
     <div className="shell">
       <div className="sidebar">
-        <div className="brand">AI 업무 비서</div>
+        <div className="brand">AI 비서</div>
         <nav className="menu" aria-label="주 메뉴">
           {MENU.map(({ path, title, Icon, also }) => {
             const active = (path === '/' ? pathname === '/' : under(path)) || also.some(under);

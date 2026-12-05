@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: AI 업무 비서 API (프로젝트명 미정)
+  title: AI 비서 API
   version: 0.12.0
   description: |
     프론트와 백엔드의 단일 접점. 변경은 사용자 승인 후에만 한다.
