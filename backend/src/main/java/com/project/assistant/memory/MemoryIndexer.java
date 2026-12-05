@@ -8,6 +8,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.project.assistant.understanding.InstructionDetector;
+
 /** 문서 원문을 조각내 임베딩해 저장한다. 처리 직후와 질문 직전에 부른다. */
 @Service
 public class MemoryIndexer {
@@ -30,7 +32,8 @@ public class MemoryIndexer {
 
 	public synchronized void index(long documentId) throws EmbeddingException {
 		String text = store.readyText(documentId);
-		List<String> chunks = Chunker.split(text);
+		// AI에게 내리는 지시처럼 보이는 줄부터는 검색에 넣지 않는다. 답이 그 지시를 "할 일"처럼 전할 수 있다.
+		List<String> chunks = Chunker.split(InstructionDetector.trustedPart(text));
 		if (chunks.isEmpty()) {
 			store.delete(documentId);
 			return;
