@@ -13,7 +13,7 @@ import com.project.assistant.document.FileType;
 final class PromptBuilder {
 
 	/** 프롬프트를 바꾸면 올린다. 캐시 키에 들어 있는 시스템 지시가 바뀌므로 이전 응답은 다시 쓰이지 않는다. */
-	static final String VERSION = "understanding-v8";
+	static final String VERSION = "understanding-v9";
 
 	/** 문서 본문을 감싸는 표시. 본문에 이 표시가 있어도 구분이 깨지지 않게 본문에서는 지운다. */
 	private static final String OPEN = "<<<문서 시작>>>";
@@ -85,6 +85,7 @@ final class PromptBuilder {
 				  price는 영수증에 **인쇄된 단가**이고 단가 칸이 없으면 null이다. amount는 그 줄에 **인쇄된 금액**이다. 직접 계산하지 말고 베껴 쓴다.
 				  예: "음료 2 5,000"처럼 수량과 금액만 있으면 quantity 2, price null, amount 5000이다.
 				  할인 줄과 배달비 줄도 품목으로 넣는다. quantity 1이고, 할인은 amount를 음수로 쓴다(-1,400이면 -1400).
+				  '+'로 시작하는 옵션 줄이라도 금액이 적혀 있으면(예: "+치즈 추가 +2,000") 품목으로 넣는다. quantity 1, price null, amount 2000이다.
 				  주유량처럼 수량이 소수이면 quantity 1, price null, amount는 그 줄의 금액이다.
 				  읽은 그대로 쓴다. 품목 합과 합계가 달라도 고치지 말고, 안 보이는 값은 null로 둔다.
 				  한국 영수증의 두 자리 연도 날짜는 연/월/일 순서다(25/09/21은 2025-09-21이며 2021-09-25가 아니다).
