@@ -12,7 +12,7 @@ Java 17, Spring Boot 4.2.0, Gradle wrapper.
 | `DB_USER` | DB 사용자 |
 | `DB_PASSWORD` | DB 비밀번호 |
 
-기능별로 더 필요한 값(없으면 그 기능만 실패하거나 꺼진다): `CLOUD_LLM_API_KEY`, `CLOUD_LLM_MODEL`, `OLLAMA_BASE_URL`, `LOCAL_LLM_MODEL`, `OCR_API_KEY`, `OCR_INVOKE_URL`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GCAL_CALENDAR_ID`, `UPLOAD_DIR`. 아래 단계 1 설명은 처음 만든 부분의 메모다. 전체 구조는 `docs/개발정리서.md`.
+기능별로 더 필요한 값(없으면 그 기능만 실패하거나 꺼진다): `CLOUD_LLM_API_KEY`, `CLOUD_LLM_MODEL`, `CLOUD_LLM_FALLBACK_MODELS`(선택), `OLLAMA_BASE_URL`, `LOCAL_LLM_MODEL`, `OCR_API_KEY`, `OCR_INVOKE_URL`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GCAL_CALENDAR_ID`, `UPLOAD_DIR`. 아래 단계 1 설명은 처음 만든 부분의 메모다. 전체 구조는 `docs/개발정리서.md`.
 
 ## 실행 (PowerShell, `backend/`에서)
 

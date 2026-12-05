@@ -37,6 +37,7 @@ def call(path, data=None, headers=None):
 
 def backend(extra, workdir):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CLOUD_LLM_", "OCR_"))}
+    env["CLOUD_LLM_FALLBACK_MODELS"] = ""  # 평가는 지정한 모델 하나만 잰다
     env.update(DB_URL="jdbc:postgresql://127.0.0.1:5434/ai_assistant", DB_USER="ci", DB_PASSWORD="ci-throwaway",
                SERVER_PORT="18081", UPLOAD_DIR=str(workdir / "uploads"), **extra)
     jar = next(p for p in (ROOT / "backend/build/libs").glob("*.jar") if not p.name.endswith("-plain.jar"))
