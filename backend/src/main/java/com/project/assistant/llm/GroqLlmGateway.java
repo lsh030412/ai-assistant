@@ -53,6 +53,11 @@ public class GroqLlmGateway implements LlmGateway {
 
 	@Override
 	public String complete(String system, String user) throws LlmException {
+		return complete(model, system, user);
+	}
+
+	@Override
+	public String complete(String model, String system, String user) throws LlmException {
 		if (apiKey.isBlank() || model.isBlank()) {
 			throw new LlmException("클라우드 LLM 설정이 없습니다. CLOUD_LLM_API_KEY와 CLOUD_LLM_MODEL을 환경 변수로 설정하세요.", false);
 		}
@@ -85,7 +90,7 @@ public class GroqLlmGateway implements LlmGateway {
 		}
 		int status = response.statusCode();
 		if (status == 429) {
-			throw new LlmException("클라우드 LLM 호출 한도를 넘었습니다(HTTP 429).", true);
+			throw LlmException.rateLimited("클라우드 LLM 호출 한도를 넘었습니다(HTTP 429).");
 		}
 		if (status >= 500) {
 			throw new LlmException("클라우드 LLM 서버가 바쁘거나 오류 상태입니다(HTTP " + status + ").", true);

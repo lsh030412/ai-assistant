@@ -1,5 +1,8 @@
 package com.project.assistant.llm;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -8,6 +11,7 @@ import org.springframework.stereotype.Component;
 /**
  * 모든 모델 호출이 지나는 곳. 로컬/클라우드를 고르고, 클라우드로 보낼 때는 가리고, 호출마다 로그를 남긴다.
  * 클라우드는 무료 한도를 아끼려고 호출 사이 최소 간격을 두고, 한도·혼잡 때 간격을 늘려 재시도한다.
+ * 한도를 넘으면 같은 제공자의 예비 모델로 바로 넘어간다. 로컬 호출은 클라우드로 넘기지 않는다.
  */
 @Component
 public class LlmClient {
@@ -37,6 +41,8 @@ public class LlmClient {
 
 	private final long retryBackoffMs;
 
+	private final List<String> fallbackModels;
+
 	private final Object cloudLock = new Object();
 
 	private final Object localLock = new Object();
@@ -46,7 +52,8 @@ public class LlmClient {
 	public LlmClient(LlmGateway cloud, LocalLlmGateway local, ModelSettings settings, LlmLogStore logs,
 			@Value("${app.llm.min-interval-ms}") long minIntervalMs,
 			@Value("${app.llm.max-attempts}") int maxAttempts,
-			@Value("${app.llm.retry-backoff-ms}") long retryBackoffMs) {
+			@Value("${app.llm.retry-backoff-ms}") long retryBackoffMs,
+			@Value("${app.llm.fallback-models:}") List<String> fallbackModels) {
 		this.cloud = cloud;
 		this.local = local;
 		this.settings = settings;
@@ -54,6 +61,7 @@ public class LlmClient {
 		this.minIntervalMs = minIntervalMs;
 		this.maxAttempts = Math.max(1, maxAttempts);
 		this.retryBackoffMs = retryBackoffMs;
+		this.fallbackModels = fallbackModels.stream().map(String::strip).filter(name -> !name.isEmpty()).toList();
 	}
 
 	/** @param data 모델에 넣을 자료(지시문은 빼고). auto 모드에서 민감한지 이것으로 판정한다. */
@@ -94,18 +102,11 @@ public class LlmClient {
 			int attempts, long interval) throws LlmException {
 		LlmException last = null;
 		for (int attempt = 1; attempt <= attempts; attempt++) {
-			if (!route.local()) {
-				sleep(Math.max(0, lastCallAt + interval - System.currentTimeMillis()));
-				lastCallAt = System.currentTimeMillis();
-			}
 			try {
-				String reply = !route.local() ? cloud.complete(system, user)
-						: localSchema == null ? local.complete(system, user) : local.complete(system, user, localSchema);
-				logs.add(route.location(), route.model(), purpose, masked, true);
-				return reply;
+				return route.local() ? local(route, purpose, system, user, localSchema, masked)
+						: cloud(route, purpose, system, user, masked, interval);
 			}
 			catch (LlmException ex) {
-				logs.add(route.location(), route.model(), purpose, masked, false);
 				last = ex;
 				if (!ex.retryable() || attempt == attempts) {
 					throw ex;
@@ -115,6 +116,51 @@ public class LlmClient {
 			}
 		}
 		throw last;
+	}
+
+	private String local(Route route, String purpose, String system, String user, String schema, int masked)
+			throws LlmException {
+		try {
+			String reply = schema == null ? local.complete(system, user) : local.complete(system, user, schema);
+			logs.add(route.location(), route.model(), purpose, masked, true);
+			return reply;
+		}
+		catch (LlmException ex) {
+			logs.add(route.location(), route.model(), purpose, masked, false);
+			throw ex;
+		}
+	}
+
+	/**
+	 * 기본 모델을 부르고, 한도를 넘었으면 예비 모델을 차례로 부른다. 예비 모델이 어떤 이유로든 실패하면 다음으로 간다.
+	 * 모두 실패하면 기본 모델의 한도 초과를 던진다.
+	 */
+	private String cloud(Route route, String purpose, String system, String user, int masked, long interval)
+			throws LlmException {
+		List<String> models = new ArrayList<>();
+		models.add(route.model());
+		models.addAll(fallbackModels);
+		LlmException limit = null;
+		for (String model : models) {
+			sleep(Math.max(0, lastCallAt + interval - System.currentTimeMillis()));
+			lastCallAt = System.currentTimeMillis();
+			try {
+				String reply = cloud.complete(model, system, user);
+				logs.add(route.location(), model, purpose, masked, true);
+				return reply;
+			}
+			catch (LlmException ex) {
+				logs.add(route.location(), model, purpose, masked, false);
+				if (limit == null) {
+					if (!ex.isRateLimited()) {
+						throw ex;
+					}
+					limit = ex;
+				}
+				log.info("{} 호출 실패: {}", model, ex.getMessage());
+			}
+		}
+		throw limit;
 	}
 
 	private static void sleep(long ms) throws RuntimeException {
