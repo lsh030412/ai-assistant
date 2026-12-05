@@ -111,6 +111,25 @@ class MemoryApiTests extends ApiTestSupport {
 		assertThat(llm.calls().get(0).user()).contains("850원").doesNotContain("AI 비서에게", "송금하라");
 	}
 
+	/** 작은 로컬 모델은 "(대)"를 물어도 "(소)"의 값을 답한다. 스스로 다른 대상이라고 판정한 답은 버린다. */
+	@Test
+	void aLocalAnswerAboutADifferentTargetIsNotFound() throws Exception {
+		waitForChunks(uploadMail());
+		jdbc.update("UPDATE model_settings SET mode = 'local'");
+		localLlm.respondWith((system, user) -> {
+			long chunkId = JSON.readTree(user).path("sources").path(0).path("id").asLong();
+			return "{\"same_target\":false,\"found\":true,\"answer\":\"개당 850원입니다.\",\"citations\":[{\"chunkId\":" + chunkId
+					+ ",\"quote\":\"크라프트 선물상자는 개당 850원으로 합의합니다.\"}]}";
+		});
+
+		JsonNode body = JSON.readTree(askQuestion().body());
+
+		assertThat(body.path("found").asBoolean()).isFalse();
+		assertThat(body.has("answer")).isFalse();
+		assertThat(localLlm.calls().get(0).system()).contains("same_target");
+		assertThat(localLlm.schema()).contains("same_target");
+	}
+
 	@Test
 	void notFoundWhenTheQuoteIsNotInTheSource() throws Exception {
 		uploadMail();
