@@ -89,6 +89,13 @@ public class Document {
 		return document;
 	}
 
+	/** Slack 메시지. 같은 채널·같은 ts는 한 번만 저장된다(externalId). */
+	public static Document slack(String externalId, String storedPath, OffsetDateTime now) {
+		Document document = new Document("slack", FileType.SLACK_MSG, null, storedPath, "(Slack 메시지)", now);
+		document.externalId = externalId;
+		return document;
+	}
+
 	public Document(String source, FileType fileType, String originalFilename, String storedPath, String title,
 			OffsetDateTime now) {
 		this.source = source;
