@@ -47,6 +47,7 @@ public class OriginalFileStore {
 			case IMAGE -> "img";
 			case PDF -> "pdf";
 			case CSV -> "csv";
+			case SLACK_MSG -> "txt";
 		};
 	}
 

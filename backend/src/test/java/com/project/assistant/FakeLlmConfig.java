@@ -34,6 +34,12 @@ public class FakeLlmConfig {
 
 	@Bean
 	@Primary
+	FakeSlackGateway fakeSlackGateway() {
+		return new FakeSlackGateway();
+	}
+
+	@Bean
+	@Primary
 	FakeCalendarGateway fakeCalendarGateway() {
 		return new FakeCalendarGateway();
 	}

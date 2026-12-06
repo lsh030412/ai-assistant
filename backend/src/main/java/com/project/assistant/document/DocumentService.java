@@ -151,6 +151,15 @@ public class DocumentService implements SmartInitializingSingleton {
 		return document;
 	}
 
+	/** Slack에서 가져온 메시지(머리글+본문 텍스트)를 접수한다. 이후 처리는 업로드와 같다. */
+	public Document acceptSlack(String externalId, byte[] text) {
+		String storedPath = store.save(text, FileType.SLACK_MSG);
+		Document document = repository.save(Document.slack(externalId, storedPath, OffsetDateTime.now()));
+		long id = document.getId();
+		worker.execute(() -> process(id));
+		return document;
+	}
+
 	public static ApiException fileTooLarge() {
 		return new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "FILE_TOO_LARGE", "파일이 너무 큽니다. 최대 10MB까지 올릴 수 있습니다.");
 	}

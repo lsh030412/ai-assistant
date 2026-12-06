@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import com.project.assistant.common.ApiException;
 import com.project.assistant.common.Zones;
 import com.project.assistant.schedule.ScheduleStore;
+import com.project.assistant.slack.SlackNotifier;
 
 /** 알림 점검·목록·미루기. 목록은 부를 때마다 점검해 지금 상태를 돌려준다. */
 @Service
@@ -22,20 +23,24 @@ public class AlertService {
 	public static final List<String> STATUSES = List.of("ACTIVE", "SNOOZED", "DONE");
 
 	private static final String SELECT = "SELECT id, kind, title, detail, priority, target_type, target_id, "
-			+ "document_id, done, snoozed_until FROM alerts";
+			+ "document_id, done, snoozed_until, slack_notified_at FROM alerts";
 
 	/** 계약의 Alert */
 	public record Alert(long id, String kind, String title, String detail, int priority, String status,
-			OffsetDateTime snoozedUntil, Long documentId, String targetType, long targetId) {
+			OffsetDateTime snoozedUntil, Long documentId, String targetType, long targetId,
+			OffsetDateTime slackNotifiedAt) {
 	}
 
 	private final JdbcTemplate jdbc;
 
 	private final ScheduleStore schedule;
 
-	public AlertService(JdbcTemplate jdbc, ScheduleStore schedule) {
+	private final SlackNotifier slack;
+
+	public AlertService(JdbcTemplate jdbc, ScheduleStore schedule, SlackNotifier slack) {
 		this.jdbc = jdbc;
 		this.schedule = schedule;
+		this.slack = slack;
 	}
 
 	/** 답장이 필요한데 확정한 초안이 없는 메일 */
@@ -77,6 +82,7 @@ public class AlertService {
 				jdbc.update("UPDATE alerts SET done = TRUE WHERE alert_key = ?", key);
 			}
 		}
+		slack.notifyPendingAsync();
 		return created;
 	}
 
@@ -119,7 +125,8 @@ public class AlertService {
 		String status = rs.getBoolean("done") ? "DONE" : snoozed ? "SNOOZED" : "ACTIVE";
 		return new Alert(rs.getLong("id"), rs.getString("kind"), rs.getString("title"), rs.getString("detail"),
 				rs.getInt("priority"), status, status.equals("SNOOZED") ? until : null,
-				rs.getObject("document_id", Long.class), rs.getString("target_type"), rs.getLong("target_id"));
+				rs.getObject("document_id", Long.class), rs.getString("target_type"), rs.getLong("target_id"),
+				Zones.kst(rs.getObject("slack_notified_at", OffsetDateTime.class)));
 	}
 
 }

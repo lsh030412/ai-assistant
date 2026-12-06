@@ -171,6 +171,7 @@ final class PromptBuilder {
 			case CSV -> "장부(CSV)";
 			case PDF -> "PDF 문서";
 			case IMAGE -> "이미지";
+			case SLACK_MSG -> "Slack 메시지";
 		};
 	}
 

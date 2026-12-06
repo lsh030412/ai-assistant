@@ -18,7 +18,11 @@ public class UploadAdapter implements InputAdapter {
 
 	@Override
 	public String source(FileType fileType) {
-		return fileType == FileType.KAKAO_TXT ? "kakao_txt" : "upload";
+		return switch (fileType) {
+			case KAKAO_TXT -> "kakao_txt";
+			case SLACK_MSG -> "slack";
+			default -> "upload";
+		};
 	}
 
 	@Override
@@ -29,6 +33,7 @@ public class UploadAdapter implements InputAdapter {
 			case CSV -> readCsv(file);
 			case PDF -> readPdf(file);
 			case IMAGE -> readImage(file);
+			case SLACK_MSG -> readSlack(file);
 		};
 	}
 
@@ -54,6 +59,34 @@ public class UploadAdapter implements InputAdapter {
 		String text = TextDecoder.decode(file.content());
 		KakaoTxtParser.Result chat = KakaoTxtParser.parse(text);
 		return new ParsedInput(file.filename(), chat.room(), chat.lastMessageAt(), TextDecoder.clean(text));
+	}
+
+	/** 서버가 만든 Slack 문서: 머리글(채널·보낸 사람·시각) 뒤 빈 줄, 그다음 본문. */
+	private ParsedInput readSlack(InputFile file) throws InputReadException {
+		String text = TextDecoder.clean(TextDecoder.decode(file.content()));
+		String sender = null;
+		java.time.OffsetDateTime at = null;
+		String body = text;
+		int blank = text.indexOf("\n\n");
+		if (blank > 0) {
+			for (String line : text.substring(0, blank).split("\n")) {
+				if (line.startsWith("보낸 사람: ")) {
+					sender = line.substring(7).strip();
+				}
+				else if (line.startsWith("시각: ")) {
+					try {
+						at = java.time.OffsetDateTime.parse(line.substring(4).strip());
+					}
+					catch (java.time.format.DateTimeParseException ex) {
+						at = null;
+					}
+				}
+			}
+			body = text.substring(blank + 2).strip();
+		}
+		String first = body.lines().findFirst().orElse("").strip();
+		String title = first.isEmpty() ? file.filename() : first.length() > 40 ? first.substring(0, 40) + "…" : first;
+		return new ParsedInput("Slack: " + title, sender, at, text);
 	}
 
 	private ParsedInput readCsv(InputFile file) throws InputReadException {
