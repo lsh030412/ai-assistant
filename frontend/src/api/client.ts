@@ -137,6 +137,19 @@ export const getGmailStatus = () => request<IntegrationStatus>('/api/gmail/statu
 export const getGmailConnect = () => request<{ authUrl: string }>('/api/gmail/connect');
 export const syncGmail = () => request<GmailSyncResult>('/api/gmail/sync', { method: 'POST' });
 
+export type SlackSettings = components['schemas']['SlackSettings'];
+export type SlackSent = components['schemas']['SlackSent'];
+export type SlackSyncResult = paths['/api/slack/sync']['post']['responses'][202]['content']['application/json'];
+
+export const getSlackStatus = () => request<IntegrationStatus>('/api/slack/status');
+export const syncSlack = () => request<SlackSyncResult>('/api/slack/sync', { method: 'POST' });
+export const sendSlackTest = () => request<SlackSent>('/api/slack/test', { method: 'POST' });
+export const sendSlackBriefing = () => request<SlackSent>('/api/slack/briefing', { method: 'POST' });
+export const listSlackSent = () => request<{ items: SlackSent[]; total: number }>('/api/slack/sent');
+export const getSlackSettings = () => request<SlackSettings>('/api/settings/slack');
+export const updateSlackSettings = (notifyEnabled: boolean) =>
+  request<SlackSettings>('/api/settings/slack', sendJson('PUT', { notifyEnabled }));
+
 export type CalendarEvent = components['schemas']['Event'];
 export type EventInput = components['schemas']['EventInput'];
 export type CalendarTask = components['schemas']['Task'];
