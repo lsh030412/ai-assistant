@@ -10,6 +10,7 @@ public interface SlackGateway {
 
 	/** @param threadTs 스레드의 첫 글 ts. 스레드가 아니면 null */
 	record Message(String channel, String ts, String user, String text, String threadTs, boolean bot) {
+		// bot: 봇이 쓴 글이거나 입장·퇴장 같은 시스템 글. 가져오지 않는다.
 	}
 
 	/** 봇 토큰이 설정돼 있는지 */

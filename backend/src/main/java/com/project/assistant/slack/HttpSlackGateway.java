@@ -130,7 +130,8 @@ public class HttpSlackGateway implements SlackGateway {
 
 	private static Message message(String channel, JsonNode m) {
 		String thread = m.path("thread_ts").isMissingNode() ? null : m.path("thread_ts").asString();
-		boolean bot = m.has("bot_id") || "bot_message".equals(m.path("subtype").asString(""));
+		// 봇 글과 입장·퇴장 같은 시스템 글(subtype이 있는 것)은 사람이 쓴 글이 아니므로 가져오지 않는다.
+		boolean bot = m.has("bot_id") || m.has("subtype");
 		return new Message(channel, m.path("ts").asString(""), m.path("user").asString(""), m.path("text").asString(""),
 				thread, bot);
 	}
