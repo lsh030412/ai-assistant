@@ -3,6 +3,7 @@ import { getAutonomy, updateAutonomy, type AutonomyLevel, type AutonomySettings 
 import { APPROVAL_TYPE_LABEL } from './approvalLabels';
 import CalendarSettings from './CalendarSettings';
 import GmailSettings from './GmailSettings';
+import SlackSettings from './SlackSettings';
 import ModelModeSettings from './ModelModeSettings';
 import './Settings.css';
 
@@ -80,6 +81,7 @@ export default function Settings() {
       </section>
       <ModelModeSettings />
       <GmailSettings />
+      <SlackSettings />
       <CalendarSettings />
     </>
   );
