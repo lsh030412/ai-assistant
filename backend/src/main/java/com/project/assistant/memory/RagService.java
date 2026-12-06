@@ -50,16 +50,28 @@ public class RagService {
 			답이 없으면 {"found": false, "answer": null, "citations": []}
 			""";
 
-	/** 로컬 모델(qwen3:4b)은 모양을 강제하지 않으면 받은 JSON을 그대로 베껴 쓴다. */
-	private static final String ANSWER_SCHEMA = """
+	/**
+	 * 작은 로컬 모델은 "(대)"를 물어도 "(소)"의 값을 답한다. 대상을 먼저 비교해 쓰게 하고, 다르다고 하면 서버가
+	 * "찾지 못함"으로 처리한다(모델은 다르다고 쓰고도 답을 내놓는다). 클라우드에는 붙이지 않는다.
+	 */
+	private static final String LOCAL_RULE = """
+			먼저 asked_target에 질문이 묻는 대상(거래처, 품목, 규격)을, source_target에 sources에서 찾은 대상을 글자 그대로 쓴다.
+			규격(크기, 등급)이 하나라도 다르면 same_target=false이고 found=false다.
+			""";
+
+	/** 로컬 모델(qwen3:4b)은 모양을 강제하지 않으면 받은 JSON을 그대로 베껴 쓴다. 적힌 순서대로 채운다. */
+	private static final String LOCAL_SCHEMA = """
 			{"type": "object",
 			 "properties": {
+			   "asked_target": {"type": "string"},
+			   "source_target": {"type": "string"},
+			   "same_target": {"type": "boolean"},
 			   "found": {"type": "boolean"},
 			   "answer": {"type": ["string", "null"]},
 			   "citations": {"type": "array", "items": {"type": "object",
 			     "properties": {"chunkId": {"type": "integer"}, "quote": {"type": "string"}},
 			     "required": ["chunkId", "quote"]}}},
-			 "required": ["found", "answer", "citations"]}
+			 "required": ["asked_target", "source_target", "same_target", "found", "answer", "citations"]}
 			""";
 
 	/** 계약의 Citation */
@@ -110,7 +122,8 @@ public class RagService {
 		JsonNode reply = complete(route, question, hits);
 		List<Citation> citations = citations(reply.path("citations"), hits);
 		String answer = reply.path("answer").isString() ? reply.path("answer").asString().strip() : "";
-		if (!reply.path("found").asBoolean(false) || answer.isEmpty() || citations.isEmpty()) {
+		boolean otherTarget = route.local() && !reply.path("same_target").asBoolean(true);
+		if (otherTarget || !reply.path("found").asBoolean(false) || answer.isEmpty() || citations.isEmpty()) {
 			return new Answer(false, null, List.of(), route.location());
 		}
 		return new Answer(true, answer, citations, route.location());
@@ -131,7 +144,8 @@ public class RagService {
 		input.put("sources", sources);
 		try {
 			JsonNode reply = json.readTree(
-					llm.complete(route, "ask", SYSTEM, json.writeValueAsString(input), ANSWER_SCHEMA));
+					llm.complete(route, "ask", route.local() ? SYSTEM + LOCAL_RULE : SYSTEM,
+					json.writeValueAsString(input), LOCAL_SCHEMA));
 			if (reply.isObject() && reply.has("found")) {
 				return reply;
 			}
