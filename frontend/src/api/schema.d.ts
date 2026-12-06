@@ -569,6 +569,138 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/slack/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Slack 연동 상태
+         * @description `connected`는 봇 토큰·앱 토큰이 설정돼 있고 Socket Mode 연결이 살아 있을 때 true다. 설정이 없거나 연결이 끊기면 false이고
+         *     `message`에 이유를 적는다. 토큰은 어떤 응답에도 넣지 않는다. `account`는 워크스페이스 이름, `lastSyncAt`은 마지막으로 메시지를 받은 시각.
+         */
+        get: operations["getSlackStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/slack/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Slack 메시지 수동 가져오기 (읽기 전용, 중복 방지)
+         * @description **입력 채널**(서버 설정 `SLACK_INPUT_CHANNELS`, 채널 id 쉼표 목록)의 최근 메시지를 최대 20개 확인한다. 실시간으로도 같은 채널의 새 메시지를 받는다(Socket Mode).
+         *     최상위 메시지 하나(답글이 있으면 답글 포함)가 문서 하나가 되어 `source: slack`, `fileType: slack_msg` 문서로 업로드와 같은 처리를 거친다.
+         *     같은 채널·같은 메시지 시각(ts)은 건너뛴다. 봇이 쓴 메시지와 입력 채널이 아닌 곳의 메시지는 가져오지 않는다.
+         *     Slack에는 아무것도 쓰지 않는다(반응·답글 없음).
+         */
+        post: operations["postSlackSync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/slack/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 알림 채널로 시험 메시지 보내기
+         * @description 알림 채널(서버 설정 `SLACK_NOTIFY_CHANNEL`, 채널 id 하나)에 고정 문구 "AI 비서 연결 시험"을 한 번 보낸다. `notifyEnabled`와 관계없이 보내며 보내기 기록에 남는다.
+         */
+        post: operations["postSlackTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/slack/briefing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 오늘 브리핑을 알림 채널로 보내기 (사용자가 누를 때만)
+         * @description `/api/briefing/today`의 글을 알림 채널로 보낸다. 자동으로 보내지 않는다. 글은 이미 종류·제목·날짜·시각만으로 만든 것이다.
+         *     `notifyEnabled`가 꺼져 있어도 사용자가 직접 누른 것이므로 보낸다.
+         */
+        post: operations["postSlackBriefing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/slack/sent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Slack으로 보낸 기록 (새 것부터)
+         * @description 보낸 시각·종류·내용 전체를 남긴다. 외부로 나간 것을 사용자가 그대로 볼 수 있게 한다. 최근 100건.
+         */
+        get: operations["getSlackSent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settings/slack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Slack 설정 조회
+         * @description `notifyEnabled`(처음 값 false)가 켜져 있으면 알림이 새로 ACTIVE가 될 때 한 번씩 알림 채널로 보낸다.
+         *     보내는 것은 알림의 종류·제목·상세(날짜·시각)뿐이다. 메일·카톡·영수증의 본문, 보낸 사람, 주소, 근거 문장은 보내지 않는다.
+         *     알림 하나는 한 번만 보낸다(미뤘다 다시 ACTIVE가 되어도 다시 보내지 않음, `slackNotifiedAt`). 보내지 못해도 알림 점검은 계속된다.
+         *     채널 id는 서버 설정이며 이 API로 바꾸지 않는다. 알림 채널이 설정되지 않았으면 `notifyChannelConfigured`가 false이고 켜도 보내지 않는다.
+         */
+        get: operations["getSettingsSlack"];
+        /**
+         * Slack 알림 켜기·끄기
+         * @description notifyEnabled만 바꾼다. 다른 항목은 보내도 무시한다.
+         */
+        put: operations["putSettingsSlack"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/style-rules": {
         parameters: {
             query?: never;
@@ -981,15 +1113,15 @@ export interface components {
         /** @enum {string} */
         ProcessedModel: "cloud" | "local";
         /** @enum {string} */
-        DocumentFileType: "eml" | "kakao_txt" | "image" | "pdf" | "csv";
+        DocumentFileType: "eml" | "kakao_txt" | "image" | "pdf" | "csv" | "slack_msg";
         DocumentSummary: {
             /** Format: int64 */
             id: number;
             /**
-             * @description 입력 경로. 올린 .eml·이미지·PDF·CSV는 upload, 올린 카톡 txt는 kakao_txt, Gmail 동기화는 gmail
+             * @description 입력 경로. 올린 .eml·이미지·PDF·CSV는 upload, 올린 카톡 txt는 kakao_txt, Gmail 동기화는 gmail, Slack 입력 채널은 slack
              * @enum {string}
              */
-            source: "upload" | "gmail" | "kakao_txt";
+            source: "upload" | "gmail" | "kakao_txt" | "slack";
             fileType?: components["schemas"]["DocumentFileType"];
             /** @description 업로드한 파일 이름. Gmail 문서는 없음 */
             originalFilename?: string | null;
@@ -1338,6 +1470,11 @@ export interface components {
             targetType?: "task" | "event" | "document" | null;
             /** Format: int64 */
             targetId?: number | null;
+            /**
+             * Format: date-time
+             * @description Slack으로 보낸 시각. 보내지 않았으면 null
+             */
+            slackNotifiedAt?: string | null;
         };
         Briefing: {
             /** Format: date */
@@ -1375,6 +1512,27 @@ export interface components {
             sourceDocumentId?: number | null;
             /** Format: date-time */
             createdAt?: string;
+        };
+        SlackSettings: {
+            /** @description 새 알림을 알림 채널로 보낼지 (처음 false) */
+            notifyEnabled: boolean;
+            /** @description 서버에 알림 채널이 설정돼 있는지 (읽기 전용) */
+            notifyChannelConfigured?: boolean;
+            /** @description 서버에 설정된 입력 채널 수 (읽기 전용) */
+            inputChannelCount?: number;
+        };
+        SlackSent: {
+            /** Format: int64 */
+            id: number;
+            /** @enum {string} */
+            kind: "ALERT" | "BRIEFING" | "TEST";
+            /** @description Slack으로 나간 글 전체 */
+            text: string;
+            /** Format: int64 */
+            alertId?: number | null;
+            /** Format: date-time */
+            sentAt: string;
+            success?: boolean;
         };
         ModelSettings: {
             /** @enum {string} */
@@ -2218,6 +2376,202 @@ export interface operations {
                     "application/json": components["schemas"]["Briefing"];
                 };
             };
+        };
+    };
+    getSlackStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationStatus"];
+                };
+            };
+        };
+    };
+    postSlackSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 새 메시지를 문서로 접수함. 처리는 뒤에서 진행 */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        fetched: number;
+                        skippedDuplicates: number;
+                    };
+                };
+            };
+            /** @description `SLACK_NOT_CONNECTED`. 연결되지 않음 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    postSlackTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 보냄 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlackSent"];
+                };
+            };
+            /** @description `SLACK_NOT_CONNECTED`, `SLACK_NO_NOTIFY_CHANNEL`(알림 채널이 설정되지 않음) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `SLACK_SEND_FAILED`. Slack이 거부함 */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    postSlackBriefing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 보냄 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlackSent"];
+                };
+            };
+            /** @description `SLACK_NOT_CONNECTED`, `SLACK_NO_NOTIFY_CHANNEL` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `SLACK_SEND_FAILED` */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getSlackSent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["SlackSent"][];
+                        total: number;
+                    };
+                };
+            };
+        };
+    };
+    getSettingsSlack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlackSettings"];
+                };
+            };
+        };
+    };
+    putSettingsSlack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SlackSettings"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlackSettings"];
+                };
+            };
+            400: components["responses"]["Error"];
         };
     };
     getStyleRules: {
