@@ -20,5 +20,19 @@ services:
       timeout: 5s
       retries: 20
 
+  vision-ocr:
+    build: ./vision-ocr
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:18090:18090"
+    volumes:
+      - ocr-models:/root/.paddleocr
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:18090/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
 volumes:
   db-data:
+  ocr-models:

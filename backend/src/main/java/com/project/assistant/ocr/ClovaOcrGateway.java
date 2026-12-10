@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import tools.jackson.core.JacksonException;
@@ -21,6 +22,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 /** 네이버 CLOVA OCR(General) 구현. 키와 주소는 환경 변수(OCR_API_KEY, OCR_INVOKE_URL)로만 받는다. */
 @Component
+@ConditionalOnProperty(name = "app.ocr.provider", havingValue = "clova")
 public class ClovaOcrGateway implements OcrGateway {
 
 	private final JsonMapper json;
