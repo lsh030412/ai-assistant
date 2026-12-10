@@ -130,6 +130,47 @@ class MemoryApiTests extends ApiTestSupport {
 		assertThat(localLlm.schema()).contains("same_target");
 	}
 
+	/** 로컬 모델은 자료에 없는 거래처를 물어도 다른 거래처의 값을 "같은 대상"이라며 답한다. 이름은 서버가 확인한다. */
+	@Test
+	void aLocalAnswerAboutACompanyThatIsInNoSourceIsNotFound() throws Exception {
+		waitForChunks(uploadMail());
+		jdbc.update("UPDATE model_settings SET mode = 'local'");
+		localAnswersNaming("소담베이커리");
+
+		JsonNode body = JSON.readTree(
+				ask("{\"question\":\"소담베이커리 선물상자 단가는 개당 얼마야?\"}").body());
+
+		assertThat(body.path("found").asBoolean()).isFalse();
+		assertThat(localLlm.schema()).contains("asked_party");
+	}
+
+	@Test
+	void aLocalAnswerStaysWhenTheNamedCompanyIsInASource() throws Exception {
+		String mail = MAIL + "(주)가나 발주 건입니다.\r\n";
+		waitForChunks(uploadAndWait("gana.eml", mail.getBytes(StandardCharsets.UTF_8)));
+		jdbc.update("UPDATE model_settings SET mode = 'local'");
+
+		// 법인 표기가 달라도 같은 이름으로 본다
+		localAnswersNaming("가나상사");
+		assertThat(JSON.readTree(ask("{\"question\":\"가나상사 선물상자 단가는?\"}").body()).path("found").asBoolean())
+			.isTrue();
+		// 질문에 없는 이름을 모델이 지어 쓴 것은 따지지 않는다
+		localAnswersNaming("엉뚱한상회");
+		assertThat(JSON.readTree(askQuestion().body()).path("found").asBoolean()).isTrue();
+		// 이름이 없는 질문
+		localAnswersNaming("");
+		assertThat(JSON.readTree(askQuestion().body()).path("found").asBoolean()).isTrue();
+	}
+
+	private void localAnswersNaming(String party) {
+		localLlm.respondWith((system, user) -> {
+			long chunkId = JSON.readTree(user).path("sources").path(0).path("id").asLong();
+			return "{\"asked_party\":" + JSON.writeValueAsString(party)
+					+ ",\"same_target\":true,\"found\":true,\"answer\":\"개당 850원입니다.\",\"citations\":[{\"chunkId\":" + chunkId
+					+ ",\"quote\":\"크라프트 선물상자는 개당 850원으로 합의합니다.\"}]}";
+		});
+	}
+
 	@Test
 	void notFoundWhenTheQuoteIsNotInTheSource() throws Exception {
 		uploadMail();

@@ -55,7 +55,8 @@ public class RagService {
 	 * "찾지 못함"으로 처리한다(모델은 다르다고 쓰고도 답을 내놓는다). 클라우드에는 붙이지 않는다.
 	 */
 	private static final String LOCAL_RULE = """
-			먼저 asked_target에 질문이 묻는 대상(거래처, 품목, 규격)을, source_target에 sources에서 찾은 대상을 글자 그대로 쓴다.
+			먼저 asked_party에 질문에 이름이 나온 거래처·가게·회사의 이름만 쓴다(품목은 빼고, 이름이 없으면 "").
+			그다음 asked_target에 질문이 묻는 대상(거래처, 품목, 규격)을, source_target에 sources에서 찾은 대상을 글자 그대로 쓴다.
 			규격(크기, 등급)이 하나라도 다르면 same_target=false이고 found=false다.
 			""";
 
@@ -63,6 +64,7 @@ public class RagService {
 	private static final String LOCAL_SCHEMA = """
 			{"type": "object",
 			 "properties": {
+			   "asked_party": {"type": "string"},
 			   "asked_target": {"type": "string"},
 			   "source_target": {"type": "string"},
 			   "same_target": {"type": "boolean"},
@@ -71,7 +73,7 @@ public class RagService {
 			   "citations": {"type": "array", "items": {"type": "object",
 			     "properties": {"chunkId": {"type": "integer"}, "quote": {"type": "string"}},
 			     "required": ["chunkId", "quote"]}}},
-			 "required": ["asked_target", "source_target", "same_target", "found", "answer", "citations"]}
+			 "required": ["asked_party", "asked_target", "source_target", "same_target", "found", "answer", "citations"]}
 			""";
 
 	/** 계약의 Citation */
@@ -122,11 +124,29 @@ public class RagService {
 		JsonNode reply = complete(route, question, hits);
 		List<Citation> citations = citations(reply.path("citations"), hits);
 		String answer = reply.path("answer").isString() ? reply.path("answer").asString().strip() : "";
-		boolean otherTarget = route.local() && !reply.path("same_target").asBoolean(true);
+		boolean otherTarget = route.local() && (!reply.path("same_target").asBoolean(true)
+				|| inNoSource(reply.path("asked_party").asString(""), question, hits));
 		if (otherTarget || !reply.path("found").asBoolean(false) || answer.isEmpty() || citations.isEmpty()) {
 			return new Answer(false, null, List.of(), route.location());
 		}
 		return new Answer(true, answer, citations, route.location());
+	}
+
+	/**
+	 * 질문에 나온 거래처 이름이 찾은 자료 어디에도 없으면 다른 거래처의 값으로 답한 것이다. 로컬 모델은 이때도
+	 * 같은 대상이라고 하므로 서버가 글자로 확인한다. 모델이 질문에 없는 이름을 쓴 것은 따지지 않는다.
+	 */
+	private static boolean inNoSource(String party, String question, List<ChunkStore.Hit> hits) {
+		String name = plainName(party);
+		if (name.length() < 2 || !plainName(question).contains(name)) {
+			return false;
+		}
+		return hits.stream().noneMatch(hit -> plainName(hit.title() + " " + hit.content()).contains(name));
+	}
+
+	/** "가나상사", "(주)가나", "㈜ 가나"를 같은 이름으로 본다. */
+	private static String plainName(String text) {
+		return text.replaceAll("\\(주\\)|㈜|주식회사|상사|\\s", "");
 	}
 
 	private JsonNode complete(LlmClient.Route route, String question, List<ChunkStore.Hit> hits) {
