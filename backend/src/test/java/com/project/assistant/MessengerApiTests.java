@@ -187,7 +187,7 @@ class MessengerApiTests extends ApiTestSupport {
 				{"category":"일정/약속","confidence":0.9,"summary":"회의와 할 일","companies":[],"amounts":[],
 				 "tasks":[{"title":"견적서 보내기","due":null,"evidence":"지영님 견적서 보내 주세요"},
 				          {"title":"발주 넣기","due":null,"evidence":"발주는 제가 넣을게요"}],
-				 "events":[{"title":"팀 미팅","start":"2026-12-11T15:00","end":null,"all_day":false,"location":null,
+				 "events":[{"title":"팀 미팅","start":"2026-12-11T15:00","end":null,"all_day":true,"location":null,
 				            "evidence":"내일 3시에 팀 미팅합니다"}],
 				 "needs_reply":false,"reply_draft":null,"receipt":null}""");
 		long everyone = json(admin.get("/api/chat/rooms")).path("items").get(0).path("id").asLong();
@@ -205,7 +205,8 @@ class MessengerApiTests extends ApiTestSupport {
 		assertThat(admin.get("/api/approvals?type=task").body()).doesNotContain("견적서 보내기", "발주 넣기");
 		assertThat(minsu.get("/api/documents/" + documentId).body()).contains("팀 미팅", "발주 넣기");
 		for (Browser anyone : List.of(admin, minsu, jiyoung)) {
-			assertThat(anyone.get("/api/approvals?type=event").body()).contains("팀 미팅");
+			// 종일이라고 잘못 답해도 적힌 시각은 남는다.
+			assertThat(anyone.get("/api/approvals?type=event").body()).contains("팀 미팅", "2026-12-11T15:00:00+09:00");
 		}
 
 		long jiyoungs = json(jiyoung.get("/api/approvals?type=task")).path("items").get(0).path("id").asLong();

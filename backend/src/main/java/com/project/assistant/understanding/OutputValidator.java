@@ -206,7 +206,9 @@ final class OutputValidator {
 				warnings.add(new Warning("events", "일정 '" + title + "': 시작 시각 형식이 올바르지 않아 버렸습니다(" + startText + ")."));
 				continue;
 			}
-			boolean allDay = start.dateOnly() || item.path("all_day").asBoolean(false) || item.path("allDay").asBoolean(false);
+			// 모델이 15:00을 적고도 종일이라고 하는 일이 있다. 자정이 아닌 시각이 있으면 그 시각을 따른다.
+			boolean allDay = start.dateOnly() || (start.value().toLocalTime().equals(java.time.LocalTime.MIDNIGHT)
+					&& (item.path("all_day").asBoolean(false) || item.path("allDay").asBoolean(false)));
 			OffsetDateTime startAt = allDay ? start.value().toLocalDate().atStartOfDay(Zones.KST).toOffsetDateTime()
 					: start.value();
 			OffsetDateTime endAt = null;
