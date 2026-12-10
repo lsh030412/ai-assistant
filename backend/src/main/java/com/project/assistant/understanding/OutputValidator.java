@@ -269,6 +269,10 @@ final class OutputValidator {
 				warnings.add(new Warning("entities", "금액이 0 이상의 정수가 아니어서 버렸습니다."));
 				continue;
 			}
+			// 금액이 없는 대화에서 모델이 0원을 만들어 넣는다.
+			if (value == 0) {
+				continue;
+			}
 			Optional<String> proof = evidence.resolve(text(item.path("evidence")));
 			if (proof.isEmpty()) {
 				warnings.add(new Warning("entities", "금액 " + value + "원: 원문에서 인정할 근거를 찾지 못해 버렸습니다."));

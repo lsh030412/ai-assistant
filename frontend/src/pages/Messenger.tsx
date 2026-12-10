@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link } from 'react-router';
+import { PaperclipIcon } from 'lucide-react';
 import {
   analyzeRoom,
   chatFileUrl,
@@ -250,11 +251,16 @@ function Conversation({ room, myId }: { room: ChatRoom; myId?: number }) {
               <span className="bubble">{m.body}</span>
             ) : isImage(m.body) ? (
               <a className="chat-image" href={chatFileUrl(m.id)} target="_blank" rel="noreferrer">
-                <img src={chatFileUrl(m.id)} alt={m.body} />
+                {/* 사진은 늦게 뜨므로, 뜬 뒤에 마지막 메시지면 다시 아래로 내린다. */}
+                <img
+                  src={chatFileUrl(m.id)}
+                  alt={m.body}
+                  onLoad={() => m.id === lastId && bottom.current?.scrollIntoView?.({ block: 'nearest' })}
+                />
               </a>
             ) : (
               <a className="bubble" href={chatFileUrl(m.id)}>
-                📎 {m.body}
+                <PaperclipIcon size={14} aria-hidden="true" /> {m.body}
               </a>
             )}
             <small>{time(m.sentAt)}</small>
@@ -275,7 +281,8 @@ function Conversation({ room, myId }: { room: ChatRoom; myId?: number }) {
       {error && <p role="alert">{error}</p>}
       <form className="chat-input" onSubmit={(event) => void send(event)}>
         <label className="chat-attach">
-          📎<input type="file" aria-label="사진·파일 올리기" onChange={(event) => void attach(event)} />
+          <PaperclipIcon size={20} aria-hidden="true" />
+          <input type="file" aria-label="사진·파일 올리기" onChange={(event) => void attach(event)} />
         </label>
         <input
           value={draft}
