@@ -152,7 +152,7 @@ export interface paths {
         };
         /**
          * Gmail OAuth 시작 (동의 화면 주소 반환)
-         * @description 요청 범위는 `gmail.readonly` 하나다. 화면은 `authUrl`로 이동한다.
+         * @description 요청 범위는 `gmail.readonly`와 `gmail.send` 둘이다. 보내기를 빼고 허용해도 읽기는 연결된다(canSend=false). 화면은 `authUrl`로 이동한다.
          */
         get: operations["getGmailConnect"];
         put?: never;
@@ -289,7 +289,7 @@ export interface paths {
         put?: never;
         /**
          * 승인
-         * @description PENDING 항목만 처리한다(아니면 409 `CONFLICT`). 처리하면 실행 이력이 하나 생긴다. 어떤 승인도 외부로 발송하지 않는다.
+         * @description PENDING 항목만 처리한다(아니면 409 `CONFLICT`). 처리하면 실행 이력이 하나 생긴다. 이 경로는 메일을 보내지 않는다(보내기는 /send).
          *     - draft: bodyFinal = bodyOriginal
          *     - receipt: 경비 등록(영수증 status=REGISTERED). 날짜나 합계가 비어 있으면 400 `INVALID`
          *     - task·event: 승인 상태가 APPROVED가 된다
@@ -297,6 +297,30 @@ export interface paths {
          *     - calendar: 구글 캘린더에 쓴다. 연결이 없으면 409 `CALENDAR_NOT_CONNECTED`, 구글 호출이 실패하면 502 `CALENDAR_ERROR`이고 항목은 PENDING으로 남는다
          */
         post: operations["postApprovalsByIdApprove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/approvals/{id}/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 답장 초안을 승인하고 메일로 보낸다
+         * @description 사람이 화면에서 누를 때만 부른다. 자율 단계(AUTO·NOTIFY)와 에이전트는 이 경로를 쓰지 않는다.
+         *     PENDING인 draft 항목이고 원본이 Gmail에서 가져온 메일일 때만 보낸다. 받는 사람은 서버가 원본 메일의 보낸 사람에서 정하며,
+         *     `to`는 화면에 보여 준 값(ApprovalItem.sendTo)과 같아야 한다(다르면 400 `INVALID`). 참조·숨은 참조는 없다.
+         *     본문은 `bodyFinal` 그대로이고 제목은 "Re: 원본 제목"이다. 초안과 같으면 status=APPROVED, 다르면 EDITED.
+         *     실행 이력은 `DRAFT_SENT`이며 되돌릴 수 없다. 보내기에 실패하면 항목은 PENDING으로 남는다.
+         */
+        post: operations["postApprovalsByIdSend"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1157,7 +1181,7 @@ export interface components {
             failureReason?: string | null;
             /** @description 보낸 사람이 답을 요청했는지. 분석하지 않은 문서는 null */
             needsReply?: boolean | null;
-            /** @description 답장이 필요한 메일·카톡에만 있다. 발송 기능은 없다 */
+            /** @description 답장이 필요한 메일·카톡에만 있다. 자동으로 보내지 않는다 */
             draft?: components["schemas"]["ReplyDraft"] | null;
             /** @description 이 문서에서 AI가 뽑은 할 일(origin=ai). 근거(evidence)가 원문에 없는 항목은 저장하지 않는다 */
             tasks?: components["schemas"]["Task"][];
@@ -1197,6 +1221,8 @@ export interface components {
             /** Format: date-time */
             lastSyncAt?: string | null;
             message?: string | null;
+            /** @description Gmail 전용. 메일 보내기 권한까지 허용했는지 */
+            canSend?: boolean;
         };
         TaskInput: {
             title: string;
@@ -1263,7 +1289,7 @@ export interface components {
             /** @description 시간이 겹치는 다른 일정 id */
             conflicts?: number[];
         };
-        /** @description AI가 만든 답장 초안(원본). 어디로도 발송되지 않는다. 승인·수정은 승인함에서 하며 수정본은 ApprovalItem.bodyFinal에 있다 */
+        /** @description AI가 만든 답장 초안(원본). 자동으로 발송되지 않는다. 승인·수정·보내기는 승인함에서 하며 수정본은 ApprovalItem.bodyFinal에 있다 */
         ReplyDraft: {
             body: string;
             /** Format: date-time */
@@ -1321,6 +1347,15 @@ export interface components {
             bodyOriginal?: string | null;
             /** @description draft 전용 */
             bodyFinal?: string | null;
+            /** @description draft 전용. 보낼 수 있는 초안이면 받는 사람(원본 메일의 보낸 사람). 보낸 뒤에는 보낸 주소 */
+            sendTo?: string | null;
+            /** @description sendTo가 있는 대기 항목. false면 보내기 권한이 없어 Gmail을 다시 연결해야 한다 */
+            sendReady?: boolean | null;
+            /**
+             * Format: date-time
+             * @description 메일을 보낸 시각. 보내지 않았으면 없다
+             */
+            sentAt?: string | null;
             /** @description draft 전용. 초안 생성에 적용된 말투 규칙(ReplyDraft.appliedStyleRules와 같음) */
             appliedStyleRules?: components["schemas"]["StyleRule"][];
             receipt?: components["schemas"]["Receipt"];
@@ -1341,7 +1376,7 @@ export interface components {
             /** Format: int64 */
             id: number;
             /**
-             * @description DRAFT_APPROVED, TASK_CREATED, EVENT_CREATED, RECEIPT_REGISTERED, CATEGORY_CONFIRMED, 거절은 DRAFT_REJECTED처럼 TYPE_REJECTED. 구글 쓰기는 EVENT_GOOGLE_WRITE(거절은 CALENDAR_REJECTED)
+             * @description DRAFT_APPROVED, TASK_CREATED, EVENT_CREATED, RECEIPT_REGISTERED, CATEGORY_CONFIRMED, 거절은 DRAFT_REJECTED처럼 TYPE_REJECTED. 구글 쓰기는 EVENT_GOOGLE_WRITE(거절은 CALENDAR_REJECTED). 보낸 답장은 DRAFT_SENT(undoable=false)
              * @example EVENT_CREATED
              */
             kind: string;
@@ -1977,6 +2012,55 @@ export interface operations {
             409: components["responses"]["Error"];
             /** @description `CALENDAR_ERROR`. calendar 항목에서 구글 호출 실패 */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    postApprovalsByIdSend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    to: string;
+                    bodyFinal: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalItem"];
+                };
+            };
+            400: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            /** @description `CONFLICT`(이미 처리함), `NOT_SENDABLE`(Gmail 메일의 초안이 아님), `GMAIL_SEND_NOT_ALLOWED`(보내기 권한 없음, 다시 연결) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `GMAIL_SEND_FAILED`. Gmail 호출 실패. 응답을 받지 못한 경우에는 이미 나갔을 수 있다고 message에 적는다 */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

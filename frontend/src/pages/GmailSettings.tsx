@@ -4,7 +4,7 @@ import { getGmailConnect, getGmailStatus, syncGmail, type IntegrationStatus } fr
 
 const text = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-/** Gmail 연동 상태, 연결, 지금 동기화. 읽기만 하며 메일을 보내거나 바꾸지 않는다. */
+/** Gmail 연동 상태, 연결, 지금 동기화. 메일함은 바꾸지 않고, 보내기는 승인함에서 사람이 누를 때만 한다. */
 export default function GmailSettings() {
   const [params] = useSearchParams();
   const returned = params.get('gmail');
@@ -63,8 +63,8 @@ export default function GmailSettings() {
       {returned === 'connected' && <p role="status">Gmail을 연결했습니다.</p>}
       {returned === 'failed' && <p role="alert">Gmail 연결에 실패했거나 취소했습니다.</p>}
       <p>
-        <code>assistant</code> 라벨을 붙인 메일만 읽어 옵니다. 보내거나 바꾸지 않습니다. 가져온 본문은 분석할 때 클라우드
-        모델을 쓰면 외부로 전송됩니다.
+        <code>assistant</code> 라벨을 붙인 메일만 읽어 옵니다. 답장은 승인함에서 직접 누를 때만 보내고, 메일함은 바꾸지
+        않습니다. 가져온 본문은 분석할 때 클라우드 모델을 쓰면 외부로 전송됩니다.
       </p>
       {status && (
         <>
@@ -73,6 +73,7 @@ export default function GmailSettings() {
             {status.lastSyncAt && ` · 마지막 동기화 ${new Date(status.lastSyncAt).toLocaleString('ko-KR')}`}
           </p>
           {status.message && <p>{status.message}</p>}
+          {status.connected && !status.canSend && <p>답장을 보내려면 다시 연결해서 메일 보내기를 허용하세요.</p>}
           <button type="button" disabled={busy} onClick={() => void connect()}>
             {status.connected ? '다시 연결' : 'Gmail 연결'}
           </button>{' '}

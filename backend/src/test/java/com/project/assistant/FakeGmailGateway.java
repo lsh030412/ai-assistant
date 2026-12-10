@@ -15,13 +15,22 @@ public class FakeGmailGateway implements GmailGateway {
 
 	private final Map<String, byte[]> mails = new LinkedHashMap<>();
 
+	private final List<byte[]> sent = new ArrayList<>();
+
 	private volatile boolean expired;
+
+	private volatile boolean readOnly;
+
+	private volatile boolean sendFails;
 
 	private volatile String lastQuery;
 
 	public synchronized void reset() {
 		mails.clear();
+		sent.clear();
 		expired = false;
+		readOnly = false;
+		sendFails = false;
 		lastQuery = null;
 	}
 
@@ -31,6 +40,18 @@ public class FakeGmailGateway implements GmailGateway {
 
 	public void expire() {
 		expired = true;
+	}
+
+	public void grantReadOnly() {
+		readOnly = true;
+	}
+
+	public void failSend() {
+		sendFails = true;
+	}
+
+	public synchronized List<byte[]> sent() {
+		return List.copyOf(sent);
 	}
 
 	public String lastQuery() {
@@ -52,7 +73,7 @@ public class FakeGmailGateway implements GmailGateway {
 		if (!code.equals("good-code")) {
 			throw new GmailException("거부", true);
 		}
-		return new Tokens("refresh-secret", "access-secret");
+		return new Tokens("refresh-secret", "access-secret", !readOnly);
 	}
 
 	@Override
@@ -79,6 +100,14 @@ public class FakeGmailGateway implements GmailGateway {
 	@Override
 	public synchronized byte[] rawMessage(String accessToken, String id) {
 		return mails.get(id);
+	}
+
+	@Override
+	public synchronized void send(String accessToken, byte[] raw) throws GmailException {
+		if (sendFails) {
+			throw new GmailException("Gmail이 보내기를 거절했습니다(HTTP 500).", false);
+		}
+		sent.add(raw);
 	}
 
 }

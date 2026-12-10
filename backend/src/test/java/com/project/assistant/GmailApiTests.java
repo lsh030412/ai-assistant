@@ -109,18 +109,16 @@ class GmailApiTests extends ApiTestSupport {
 		assertThat(status.path("message").asString()).contains("다시 연결");
 	}
 
-	/** Gmail에는 읽기만 한다. 쓰기·발송 API 경로나 넓은 권한이 소스에 없어야 한다. */
+	/** Gmail에는 읽기와 답장 보내기만 한다. 메일함을 바꾸는 API 경로나 넓은 권한이 소스에 없어야 한다. */
 	@Test
-	void gmailCodeIsReadOnly() throws IOException {
+	void gmailCodeNeverChangesTheMailbox() throws IOException {
 		try (Stream<Path> files = Files.walk(Path.of("src", "main", "java", "com", "project", "assistant", "gmail"))) {
 			for (Path file : files.filter(p -> p.toString().endsWith(".java")).toList()) {
 				assertThat(Files.readString(file)).as(file.toString())
-					.doesNotContain("/send")
 					.doesNotContain("/modify")
 					.doesNotContain("/trash")
 					.doesNotContain("/drafts")
 					.doesNotContain("gmail.compose")
-					.doesNotContain("gmail.send")
 					.doesNotContain("gmail.modify");
 			}
 		}

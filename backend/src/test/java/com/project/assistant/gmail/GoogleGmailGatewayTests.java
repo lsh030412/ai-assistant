@@ -77,9 +77,10 @@ class GoogleGmailGatewayTests {
 	}
 
 	@Test
-	void asksForReadonlyOfflineAccessOnly() {
+	void asksForReadAndSendAccessOnly() {
 		assertThat(gateway.authUrl("s1")).startsWith("https://accounts.google.com/o/oauth2/v2/auth?")
-			.contains("scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fgmail.readonly&")
+			.contains("scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fgmail.readonly+"
+					+ "https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fgmail.send&")
 			.contains("access_type=offline")
 			.contains("state=s1")
 			.doesNotContain("secret");
@@ -100,6 +101,21 @@ class GoogleGmailGatewayTests {
 		assertThat(requests.subList(2, requests.size())).allMatch(r -> r.startsWith("GET ") && r.endsWith("Bearer a"));
 		assertThat(requests).anyMatch(r -> r.contains("q=label%3Aassistant"));
 		assertThat(requests).anyMatch(r -> r.contains("/me/messages/m1?format=raw"));
+	}
+
+	@Test
+	void sendPermissionIsRememberedOnlyWhenGranted() throws Exception {
+		assertThat(gateway.exchange("c").canSend()).isFalse();
+		tokenBody = "{\"access_token\":\"a\",\"refresh_token\":\"r\",\"scope\":\"" + SCOPE
+				+ " https://www.googleapis.com/auth/gmail.send\"}";
+		assertThat(gateway.exchange("c").canSend()).isTrue();
+	}
+
+	@Test
+	void sendsTheMessageAsBase64() throws Exception {
+		gateway.send("a", "hi".getBytes(StandardCharsets.UTF_8));
+
+		assertThat(requests.get(0)).startsWith("POST /me/messages/send {\"raw\":\"aGk=\"}").endsWith("Bearer a");
 	}
 
 	@Test

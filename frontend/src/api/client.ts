@@ -111,6 +111,8 @@ export const approveItem = (id: number) => request<ApprovalItem>(`/api/approvals
 export const rejectItem = (id: number) => request<ApprovalItem>(`/api/approvals/${id}/reject`, { method: 'POST' });
 export const editApproval = (id: number, edit: ApprovalEdit) =>
   request<ApprovalItem>(`/api/approvals/${id}/edit`, sendJson('POST', edit));
+export const sendReply = (id: number, to: string, bodyFinal: string) =>
+  request<ApprovalItem>(`/api/approvals/${id}/send`, sendJson('POST', { to, bodyFinal }));
 export const listActions = () => request<{ items: ActionLog[]; total: number }>('/api/actions');
 export const undoAction = (id: number) => request<ActionLog>(`/api/actions/${id}/undo`, { method: 'POST' });
 export const getAutonomy = () => request<AutonomySettings>('/api/settings/autonomy');

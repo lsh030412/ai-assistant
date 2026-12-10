@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: AI 비서 API
-  version: 0.13.0
+  version: 0.14.0
   description: |
     프론트와 백엔드의 단일 접점. 변경은 사용자 승인 후에만 한다.
 
@@ -15,6 +15,7 @@ info:
     - 0.5.0 (2026-12-03): 단계 4(승인함·자율 단계·되돌리기) 확정. 승인 항목 생성·처리·되돌리기 규칙과 오류 응답 명시, ApprovalItem에 title·category, ActionLog에 approvalId·documentId·autonomy, Task·Event에 approvalStatus·approvalId 추가. 추가 항목은 모두 선택.
     - 0.6.0 (2026-12-03): 단계 5(업무 기억 질문) 확정. 질문 길이와 "찾지 못함" 판단·색인 규칙, 오류 응답(400, 503) 명시, AskResponse의 citations를 항상 보내고 Citation에 title·fileType·receivedAt 추가.
     - 0.7.0 (2026-12-03): 단계 6(플래너·실행 에이전트, Gmail) 확정. 계획·실행 규칙과 도구별 인자·결과, 오류 응답 명시, Gmail OAuth 콜백(GET /api/gmail/callback) 추가, 동기화 대상 규칙 명시, Plan에 message·createdAt 추가.
+    - 0.14.0 (2026-12-10): 답장 보내기. POST /api/approvals/{id}/send 추가(사람이 누를 때만, Gmail에서 가져온 메일의 보낸 사람에게), Gmail 요청 범위에 `gmail.send` 추가, ApprovalItem에 sendTo·sendReady·sentAt, IntegrationStatus에 canSend, 실행 이력 DRAFT_SENT(되돌릴 수 없음) 추가. 추가 항목은 모두 선택.
     - 0.13.0 (2026-12-06): 단계 11(Slack) 확정. Slack 메시지 읽기(입력 채널)와 알림 보내기, 연결 상태·설정·보내기 기록·시험 전송·브리핑 보내기 경로 추가, 문서 source에 slack·fileType에 slack_msg 추가, Alert에 slackNotifiedAt 추가. 공통 규칙의 "외부 발송 API는 존재하지 않는다"를 "Slack 알림만 예외"로 바꿈. 추가 항목은 모두 선택.
     - 0.12.0 (2026-12-04): 단계 9(로컬 모델·라우팅·마스킹·전송 로그) 확정. 모드별 선택 규칙, 민감 판정, 마스킹, 로그에 남기는 것, ModelSettings에 localModel·localAvailable, LlmCallLog에 success·maskedCount 추가, sentSummary·documentId 제거(내용은 저장하지 않음).
     - 0.11.0 (2026-12-04): 단계 8(말투 학습) 확정. 규칙을 만드는 때와 적용 대상, 새 규칙은 꺼진 상태, 오류 응답 명시, StyleRule에 evidence·sourceDocumentId 추가, ReplyDraft에 appliedStyleRules 추가.
@@ -28,7 +29,7 @@ info:
     - 오류 응답은 { code, message, detail }
     - 비동기 처리(파이프라인, 에이전트 실행)는 id를 즉시 돌려주고 상태 조회로 확인
     - AI가 만든 모든 객체는 evidence(원문 근거)와 sourceDocumentId를 가진다
-    - 외부 발송(메일 등)과 일정 초대 발송 API는 존재하지 않는다. **예외: 사용자가 정한 Slack 채널 하나로 보내는 알림**(제목·종류·날짜만, 아래 /api/slack/*)
+    - 밖으로 보내는 것은 둘뿐이다. **사람이 누른 답장 메일**(/api/approvals/{id}/send)과 **사용자가 정한 Slack 채널 하나로 보내는 알림**(제목·종류·날짜만, /api/slack/*). 자동 승인과 에이전트는 메일을 보내지 않고, 일정 초대 발송 API는 없다
 servers:
   - url: http://localhost:18080
     description: 로컬 개발 (CORS는 React 개발 서버만 허용)
@@ -188,7 +189,7 @@ paths:
       operationId: getGmailConnect
       tags: [input]
       summary: Gmail OAuth 시작 (동의 화면 주소 반환)
-      description: 요청 범위는 `gmail.readonly` 하나다. 화면은 `authUrl`로 이동한다.
+      description: 요청 범위는 `gmail.readonly`와 `gmail.send` 둘이다. 보내기를 빼고 허용해도 읽기는 연결된다(canSend=false). 화면은 `authUrl`로 이동한다.
       responses:
         '200':
           description: OK
@@ -352,7 +353,7 @@ paths:
       tags: [approvals]
       summary: 승인
       description: |
-        PENDING 항목만 처리한다(아니면 409 `CONFLICT`). 처리하면 실행 이력이 하나 생긴다. 어떤 승인도 외부로 발송하지 않는다.
+        PENDING 항목만 처리한다(아니면 409 `CONFLICT`). 처리하면 실행 이력이 하나 생긴다. 이 경로는 메일을 보내지 않는다(보내기는 /send).
         - draft: bodyFinal = bodyOriginal
         - receipt: 경비 등록(영수증 status=REGISTERED). 날짜나 합계가 비어 있으면 400 `INVALID`
         - task·event: 승인 상태가 APPROVED가 된다
@@ -370,6 +371,46 @@ paths:
         '409': { $ref: '#/components/responses/Error' }
         '502':
           description: "`CALENDAR_ERROR`. calendar 항목에서 구글 호출 실패"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/approvals/{id}/send:
+    post:
+      operationId: postApprovalsByIdSend
+      tags: [approvals]
+      summary: 답장 초안을 승인하고 메일로 보낸다
+      description: |
+        사람이 화면에서 누를 때만 부른다. 자율 단계(AUTO·NOTIFY)와 에이전트는 이 경로를 쓰지 않는다.
+        PENDING인 draft 항목이고 원본이 Gmail에서 가져온 메일일 때만 보낸다. 받는 사람은 서버가 원본 메일의 보낸 사람에서 정하며,
+        `to`는 화면에 보여 준 값(ApprovalItem.sendTo)과 같아야 한다(다르면 400 `INVALID`). 참조·숨은 참조는 없다.
+        본문은 `bodyFinal` 그대로이고 제목은 "Re: 원본 제목"이다. 초안과 같으면 status=APPROVED, 다르면 EDITED.
+        실행 이력은 `DRAFT_SENT`이며 되돌릴 수 없다. 보내기에 실패하면 항목은 PENDING으로 남는다.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [to, bodyFinal]
+              properties:
+                to: { type: string }
+                bodyFinal: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApprovalItem' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409':
+          description: "`CONFLICT`(이미 처리함), `NOT_SENDABLE`(Gmail 메일의 초안이 아님), `GMAIL_SEND_NOT_ALLOWED`(보내기 권한 없음, 다시 연결)"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: "`GMAIL_SEND_FAILED`. Gmail 호출 실패. 응답을 받지 못한 경우에는 이미 나갔을 수 있다고 message에 적는다"
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1468,7 +1509,7 @@ components:
               nullable: true
               allOf:
                 - $ref: '#/components/schemas/ReplyDraft'
-              description: 답장이 필요한 메일·카톡에만 있다. 발송 기능은 없다
+              description: 답장이 필요한 메일·카톡에만 있다. 자동으로 보내지 않는다
             tasks:
               type: array
               description: 이 문서에서 AI가 뽑은 할 일(origin=ai). 근거(evidence)가 원문에 없는 항목은 저장하지 않는다
@@ -1514,6 +1555,7 @@ components:
         account: { type: string, nullable: true }
         lastSyncAt: { type: string, format: date-time, nullable: true }
         message: { type: string, nullable: true }
+        canSend: { type: boolean, description: "Gmail 전용. 메일 보내기 권한까지 허용했는지" }
     # ---- 일정·할 일
     TaskInput:
       type: object
@@ -1576,7 +1618,7 @@ components:
     ReplyDraft:
       type: object
       required: [body, createdAt]
-      description: AI가 만든 답장 초안(원본). 어디로도 발송되지 않는다. 승인·수정은 승인함에서 하며 수정본은 ApprovalItem.bodyFinal에 있다
+      description: AI가 만든 답장 초안(원본). 자동으로 발송되지 않는다. 승인·수정·보내기는 승인함에서 하며 수정본은 ApprovalItem.bodyFinal에 있다
       properties:
         body: { type: string }
         createdAt: { type: string, format: date-time }
@@ -1640,6 +1682,9 @@ components:
         createdAt: { type: string, format: date-time }
         bodyOriginal: { type: string, nullable: true, description: draft 전용 }
         bodyFinal: { type: string, nullable: true, description: draft 전용 }
+        sendTo: { type: string, nullable: true, description: "draft 전용. 보낼 수 있는 초안이면 받는 사람(원본 메일의 보낸 사람). 보낸 뒤에는 보낸 주소" }
+        sendReady: { type: boolean, nullable: true, description: "sendTo가 있는 대기 항목. false면 보내기 권한이 없어 Gmail을 다시 연결해야 한다" }
+        sentAt: { type: string, format: date-time, nullable: true, description: 메일을 보낸 시각. 보내지 않았으면 없다 }
         appliedStyleRules:
           type: array
           description: draft 전용. 초안 생성에 적용된 말투 규칙(ReplyDraft.appliedStyleRules와 같음)
@@ -1660,7 +1705,7 @@ components:
         kind:
           type: string
           example: EVENT_CREATED
-          description: DRAFT_APPROVED, TASK_CREATED, EVENT_CREATED, RECEIPT_REGISTERED, CATEGORY_CONFIRMED, 거절은 DRAFT_REJECTED처럼 TYPE_REJECTED. 구글 쓰기는 EVENT_GOOGLE_WRITE(거절은 CALENDAR_REJECTED)
+          description: DRAFT_APPROVED, TASK_CREATED, EVENT_CREATED, RECEIPT_REGISTERED, CATEGORY_CONFIRMED, 거절은 DRAFT_REJECTED처럼 TYPE_REJECTED. 구글 쓰기는 EVENT_GOOGLE_WRITE(거절은 CALENDAR_REJECTED). 보낸 답장은 DRAFT_SENT(undoable=false)
         summary: { type: string }
         at: { type: string, format: date-time }
         undoable: { type: boolean }

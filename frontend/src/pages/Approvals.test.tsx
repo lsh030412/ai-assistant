@@ -76,6 +76,35 @@ it('초안을 고치면 전후를 비교해 보이고 수정 후 승인으로 �
   expect(screen.queryByRole('button', { name: /발송|보내기|send/i })).toBeNull();
 });
 
+it('Gmail 초안은 받는 사람을 확인한 뒤에만 보낸다', async () => {
+  const calls = mockApi([{ ...draft, sendTo: 'buyer@example.com', sendReady: true }]);
+  renderPage();
+
+  const card = await screen.findByRole('article', { name: '답장 초안: 견적 요청' });
+  fireEvent.change(within(card).getByLabelText('답장 본문'), { target: { value: '내일 드리겠습니다.' } });
+  fireEvent.click(within(card).getByRole('button', { name: '승인하고 보내기' }));
+  expect(within(card).getByRole('group', { name: '보내기 확인' }).textContent).toContain('buyer@example.com');
+  expect(calls.some((call) => call.method === 'POST')).toBe(false);
+  fireEvent.click(within(card).getByRole('button', { name: '보내기' }));
+
+  await vi.waitFor(() =>
+    expect(calls).toContainEqual({
+      method: 'POST',
+      path: '/api/approvals/1/send',
+      body: { to: 'buyer@example.com', bodyFinal: '내일 드리겠습니다.' },
+    }),
+  );
+});
+
+it('보내기 권한이 없으면 보내기 버튼 대신 다시 연결하라고 알린다', async () => {
+  mockApi([{ ...draft, sendTo: 'buyer@example.com', sendReady: false }]);
+  renderPage();
+
+  const card = await screen.findByRole('article', { name: '답장 초안: 견적 요청' });
+  expect(card.textContent).toContain('Gmail을 다시 연결');
+  expect(within(card).queryByRole('button', { name: /보내기/ })).toBeNull();
+});
+
 it('고치지 않은 할 일은 그대로 승인하고, 거절할 수도 있다', async () => {
   const calls = mockApi([task]);
   renderPage();

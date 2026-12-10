@@ -232,9 +232,9 @@ class ApprovalApiTests extends ApiTestSupport {
 		assertThat(post(path(item(doc, "draft"), "edit"), "{\"category\":\"기타\"}").statusCode()).isEqualTo(400);
 	}
 
-	/** 계약: 외부 발송 경로가 없다. 소스에 메일 전송 API 사용과 발송 성격의 경로가 없어야 한다. */
+	/** 계약: 메일이 나가는 길은 사람이 누르는 답장 보내기 하나다. SMTP도, 다른 보내기 경로도 없어야 한다. */
 	@Test
-	void thereIsNoWayToSendAnything() throws Exception {
+	void theOnlyWayToSendMailIsTheReplyButton() throws Exception {
 		try (Stream<Path> files = Files.walk(Path.of("src", "main", "java"))) {
 			for (Path file : files.filter(p -> p.toString().endsWith(".java")).toList()) {
 				String source = Files.readString(file);
@@ -242,7 +242,11 @@ class ApprovalApiTests extends ApiTestSupport {
 					.doesNotContain("Transport")
 					.doesNotContain("MailSender")
 					.doesNotContain("smtp")
-					.doesNotContainPattern("Mapping\\([^)]*send");
+					.doesNotContainPattern("Mapping\\((?!\"/api/approvals/\\{id\\}/send\"|\"/api/slack/)[^)]*send");
+				// 보내기를 부르는 곳은 승인함 컨트롤러뿐이다. 자동 승인이나 에이전트 도구에서는 부르지 않는다.
+				if (!file.endsWith("ApprovalController.java")) {
+					assertThat(source).as(file.toString()).doesNotContain("sendReply(document, text)");
+				}
 			}
 		}
 	}
