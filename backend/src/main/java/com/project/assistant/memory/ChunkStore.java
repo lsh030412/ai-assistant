@@ -1,7 +1,9 @@
 package com.project.assistant.memory;
 
 import java.time.OffsetDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -33,6 +35,15 @@ public class ChunkStore {
 		List<String> texts = jdbc.queryForList(
 				"SELECT raw_text FROM documents WHERE id = ? AND status = 'READY'", String.class, documentId);
 		return texts.isEmpty() ? null : texts.get(0);
+	}
+
+	/** 처리가 끝난 모든 문서의 제목과 원문 */
+	public Map<Long, String> readyTexts() {
+		Map<Long, String> texts = new LinkedHashMap<>();
+		jdbc.query("SELECT id, title, raw_text FROM documents WHERE status = 'READY' AND raw_text IS NOT NULL", rs -> {
+			texts.put(rs.getLong("id"), rs.getString("title") + "\n" + rs.getString("raw_text"));
+		});
+		return texts;
 	}
 
 	/** 색인하는 동안 문서가 바뀌지 않았을 때만 조각을 바꾼다. 트랜잭션 안에서 부른다. */
