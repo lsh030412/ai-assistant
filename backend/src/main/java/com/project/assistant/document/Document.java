@@ -96,6 +96,13 @@ public class Document {
 		return document;
 	}
 
+	/** 사내 메신저 대화 한 묶음. */
+	public static Document chat(String externalId, String storedPath, OffsetDateTime now) {
+		Document document = new Document("messenger", FileType.CHAT_MSG, null, storedPath, "(메신저 대화)", now);
+		document.externalId = externalId;
+		return document;
+	}
+
 	public Document(String source, FileType fileType, String originalFilename, String storedPath, String title,
 			OffsetDateTime now) {
 		this.source = source;

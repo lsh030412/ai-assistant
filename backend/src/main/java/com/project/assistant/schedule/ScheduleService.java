@@ -23,8 +23,15 @@ public class ScheduleService {
 
 	private static final int MAX_RANGE_DAYS = 31;
 
+	/** shared를 비우면 만들 때는 본인 일정, 고칠 때는 그대로다. */
 	public record EventInput(String title, OffsetDateTime start, OffsetDateTime end, Boolean allDay, String location,
-			String note) {
+			String note, Boolean shared) {
+
+		public EventInput(String title, OffsetDateTime start, OffsetDateTime end, Boolean allDay, String location,
+				String note) {
+			this(title, start, end, allDay, location, note, null);
+		}
+
 	}
 
 	public record TaskInput(String title, LocalDate due, Boolean done, String note) {
@@ -32,7 +39,10 @@ public class ScheduleService {
 
 	private final ScheduleStore store;
 
-	public ScheduleService(ScheduleStore store) {
+	private final TaskOwners owners;
+
+	public ScheduleService(ScheduleStore store, TaskOwners owners) {
+		this.owners = owners;
 		this.store = store;
 	}
 
@@ -52,6 +62,7 @@ public class ScheduleService {
 		EventInput e = valid(input);
 		long id = store.insertEvent(e.title(), e.start(), e.end(), e.allDay(), e.location(), e.note(), "manual");
 		store.markDirect(id);
+		owners.claimEvent(id, Boolean.TRUE.equals(e.shared()));
 		return event(id);
 	}
 
@@ -60,6 +71,9 @@ public class ScheduleService {
 		editable(id);
 		EventInput e = valid(input);
 		store.updateEvent(id, e.title(), e.start(), e.end(), e.allDay(), e.location(), e.note());
+		if (e.shared() != null) {
+			owners.share(id, e.shared());
+		}
 		store.markDirect(id);
 		return event(id);
 	}
@@ -73,13 +87,19 @@ public class ScheduleService {
 	}
 
 	public List<TaskRow> tasks(Boolean done) {
-		return store.registeredTasks().stream().filter(t -> done == null || t.done() == done).toList();
+		var hidden = owners.hidden();
+		return store.registeredTasks()
+			.stream()
+			.filter(t -> !hidden.contains(t.id()) && (done == null || t.done() == done))
+			.toList();
 	}
 
 	@Transactional
 	public TaskRow createTask(TaskInput input) {
 		TaskInput t = valid(input);
-		return task(store.insertTask(t.title(), t.due(), t.done(), t.note()));
+		long id = store.insertTask(t.title(), t.due(), t.done(), t.note());
+		owners.claim(id);
+		return task(id);
 	}
 
 	@Transactional
@@ -130,7 +150,7 @@ public class ScheduleService {
 			throw invalid("시작 시각이 필요하고 끝 시각은 시작보다 앞설 수 없습니다.");
 		}
 		return new EventInput(e.title().strip(), e.start(), e.end(), Boolean.TRUE.equals(e.allDay()),
-				blankToNull(e.location()), blankToNull(e.note()));
+				blankToNull(e.location()), blankToNull(e.note()), e.shared());
 	}
 
 	private static TaskInput valid(TaskInput t) {
@@ -151,7 +171,9 @@ public class ScheduleService {
 	}
 
 	private void editableTask(long id) {
-		TaskRow row = store.task(id).filter(t -> !t.deleted()).orElseThrow(() -> notFound("할 일을 찾을 수 없습니다."));
+		TaskRow row = store.task(id)
+			.filter(t -> !t.deleted() && !owners.hidden().contains(id))
+			.orElseThrow(() -> notFound("할 일을 찾을 수 없습니다."));
 		if (!row.registered()) {
 			throw conflict("승인 대기이거나 거절한 할 일입니다. 승인함에서 처리해 주세요.");
 		}

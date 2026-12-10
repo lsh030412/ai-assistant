@@ -22,7 +22,10 @@ public class IcsService {
 
 	private final JdbcTemplate jdbc;
 
-	public IcsService(ScheduleStore store, JdbcTemplate jdbc) {
+	private final TaskOwners owners;
+
+	public IcsService(ScheduleStore store, JdbcTemplate jdbc, TaskOwners owners) {
+		this.owners = owners;
 		this.store = store;
 		this.jdbc = jdbc;
 	}
@@ -50,6 +53,7 @@ public class IcsService {
 			long id = store.insertEvent(item.title(), item.start(), item.end(), item.allDay(), item.location(),
 					item.note(), "manual");
 			jdbc.update("UPDATE events SET ics_uid = ? WHERE id = ?", item.uid(), id);
+			owners.claimEvent(id, false);
 			imported++;
 		}
 		return new Result(imported, duplicates, parsed.skipped());

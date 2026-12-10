@@ -4,6 +4,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 
+import com.project.assistant.schedule.TaskOwners;
 import org.springframework.data.domain.Page;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -43,8 +44,11 @@ public class DocumentController {
 
 	private final ScheduleStore schedule;
 
+	private final TaskOwners owners;
+
 	public DocumentController(DocumentService service, ExtractionStore extractions, ReceiptStore receipts,
-			ScheduleStore schedule) {
+			ScheduleStore schedule, TaskOwners owners) {
+		this.owners = owners;
 		this.schedule = schedule;
 		this.receipts = receipts;
 		this.service = service;
@@ -99,7 +103,12 @@ public class DocumentController {
 	@GetMapping("/api/documents/{id}")
 	public DocumentDetail get(@PathVariable long id) {
 		Document d = service.get(id);
-		List<ScheduleDtos.TaskDto> tasks = schedule.tasksOf(id).stream().map(ScheduleDtos::task).toList();
+		var hidden = owners.hidden();
+		List<ScheduleDtos.TaskDto> tasks = schedule.tasksOf(id)
+			.stream()
+			.filter(t -> !hidden.contains(t.id()))
+			.map(ScheduleDtos::task)
+			.toList();
 		List<EventRow> registered = schedule.registeredEvents();
 		List<ScheduleDtos.EventDto> events = schedule.eventsOf(id)
 			.stream()
@@ -120,6 +129,7 @@ public class DocumentController {
 
 	@PostMapping("/api/documents/{id}/reprocess")
 	public ResponseEntity<UploadResult> reprocess(@PathVariable long id) {
+		service.get(id);
 		Document document = service.reprocess(id);
 		return ResponseEntity.status(HttpStatus.ACCEPTED)
 			.body(new UploadResult(document.getId(), document.getStatus()));

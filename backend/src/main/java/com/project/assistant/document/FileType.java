@@ -6,7 +6,7 @@ import java.util.Optional;
 /** 계약의 DocumentFileType. 종류는 확장자로 판정한다. */
 public enum FileType {
 
-	EML("eml"), KAKAO_TXT("kakao_txt"), IMAGE("image"), PDF("pdf"), CSV("csv"), SLACK_MSG("slack_msg");
+	EML("eml"), KAKAO_TXT("kakao_txt"), IMAGE("image"), PDF("pdf"), CSV("csv"), SLACK_MSG("slack_msg"), CHAT_MSG("chat_msg");
 
 	private final String value;
 

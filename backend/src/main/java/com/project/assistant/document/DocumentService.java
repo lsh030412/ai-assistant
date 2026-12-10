@@ -9,6 +9,7 @@ import java.util.concurrent.Executors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import com.project.assistant.schedule.TaskOwners;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -81,10 +82,13 @@ public class DocumentService implements SmartInitializingSingleton {
 
 	private final StyleStore styles;
 
+	private final TaskOwners owners;
+
 	public DocumentService(DocumentRepository repository, OriginalFileStore store, UploadAdapter uploadAdapter,
 			UnderstandingService understanding, ExtractionStore extractions, JsonMapper json,
 			OcrService ocr, ReceiptStore receipts, ApprovalService approvals, TransactionTemplate transaction,
-			MemoryIndexer memory, StyleStore styles) {
+			MemoryIndexer memory, StyleStore styles, TaskOwners owners) {
+		this.owners = owners;
 		this.styles = styles;
 		this.memory = memory;
 		this.approvals = approvals;
@@ -134,6 +138,7 @@ public class DocumentService implements SmartInitializingSingleton {
 		Document document = repository
 			.save(new Document(uploadAdapter.source(type), type, filename, storedPath, filename, OffsetDateTime.now()));
 		long id = document.getId();
+		owners.uploaded(id);
 		worker.execute(() -> process(id));
 		return document;
 	}
@@ -155,6 +160,15 @@ public class DocumentService implements SmartInitializingSingleton {
 	public Document acceptSlack(String externalId, byte[] text) {
 		String storedPath = store.save(text, FileType.SLACK_MSG);
 		Document document = repository.save(Document.slack(externalId, storedPath, OffsetDateTime.now()));
+		long id = document.getId();
+		worker.execute(() -> process(id));
+		return document;
+	}
+
+	/** 사내 메신저의 대화 묶음을 접수한다. 이후 처리는 업로드와 같다. */
+	public Document acceptChat(String externalId, byte[] text) {
+		String storedPath = store.save(text, FileType.CHAT_MSG);
+		Document document = repository.save(Document.chat(externalId, storedPath, OffsetDateTime.now()));
 		long id = document.getId();
 		worker.execute(() -> process(id));
 		return document;
@@ -249,6 +263,7 @@ public class DocumentService implements SmartInitializingSingleton {
 	private void store(Document document, Understanding result, String appliedRules, String location,
 			OffsetDateTime now) {
 		extractions.replace(document.getId(), result, now);
+		owners.assign(document.getId(), document.getFileType() == FileType.CHAT_MSG, document.getRawText());
 		document.storeUnderstanding(result.category(), result.confidence(), result.summary(),
 				warningsJson(result.warnings()), location, now);
 		boolean replyable = replyable(document);
@@ -337,12 +352,19 @@ public class DocumentService implements SmartInitializingSingleton {
 			}
 			filters.add((root, query, cb) -> cb.equal(root.get("category"), category));
 		}
+		var hidden = owners.hiddenDocuments();
+		if (!hidden.isEmpty()) {
+			filters.add((root, query, cb) -> cb.not(root.get("id").in(hidden)));
+		}
 		Specification<Document> spec = Specification.allOf(filters);
 		Sort sort = Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id"));
 		return repository.findAll(spec, PageRequest.of(page, size, sort));
 	}
 
 	public Document get(long id) {
+		if (owners.hiddenDocuments().contains(id)) {
+			throw notFound();
+		}
 		return repository.findById(id).orElseThrow(DocumentService::notFound);
 	}
 

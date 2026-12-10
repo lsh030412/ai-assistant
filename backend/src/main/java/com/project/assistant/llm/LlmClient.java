@@ -9,7 +9,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
- * 모든 모델 호출이 지나는 곳. 로컬/클라우드를 고르고, 클라우드로 보낼 때는 가리고, 호출마다 로그를 남긴다.
+ * 모든 모델 호출이 지나는 곳. 메신저 버전은 클라우드를 끊어 두어(app.llm.cloud-enabled=false) 항상 로컬 모델을 쓴다.
+ * 켜면 로컬/클라우드를 고르고, 클라우드로 보낼 때는 가리고, 호출마다 로그를 남긴다.
  * 클라우드는 무료 한도를 아끼려고 호출 사이 최소 간격을 두고, 한도·혼잡 때 간격을 늘려 재시도한다.
  * 한도를 넘으면 같은 제공자의 예비 모델로 바로 넘어간다. 로컬 호출은 클라우드로 넘기지 않는다.
  */
@@ -43,6 +44,8 @@ public class LlmClient {
 
 	private final List<String> fallbackModels;
 
+	private final boolean cloudEnabled;
+
 	private final Object cloudLock = new Object();
 
 	private final Object localLock = new Object();
@@ -53,7 +56,9 @@ public class LlmClient {
 			@Value("${app.llm.min-interval-ms}") long minIntervalMs,
 			@Value("${app.llm.max-attempts}") int maxAttempts,
 			@Value("${app.llm.retry-backoff-ms}") long retryBackoffMs,
-			@Value("${app.llm.fallback-models:}") List<String> fallbackModels) {
+			@Value("${app.llm.fallback-models:}") List<String> fallbackModels,
+			@Value("${app.llm.cloud-enabled}") boolean cloudEnabled) {
+		this.cloudEnabled = cloudEnabled;
 		this.cloud = cloud;
 		this.local = local;
 		this.settings = settings;
@@ -66,7 +71,7 @@ public class LlmClient {
 
 	/** @param data 모델에 넣을 자료(지시문은 빼고). auto 모드에서 민감한지 이것으로 판정한다. */
 	public Route route(String data) {
-		String mode = settings.mode();
+		String mode = cloudEnabled ? settings.mode() : "local";
 		boolean useLocal = mode.equals("local") || mode.equals("auto") && SensitivityClassifier.sensitive(data);
 		return useLocal ? new Route("local", local.model()) : new Route("cloud", cloud.model());
 	}
@@ -87,6 +92,9 @@ public class LlmClient {
 			synchronized (localLock) {
 				return attempt(route, purpose, system, user, localSchema, 0, Math.min(2, maxAttempts), 0);
 			}
+		}
+		if (!cloudEnabled) {
+			throw new LlmException("클라우드 모델 연결이 꺼져 있습니다.", false);
 		}
 		PiiMasker masker = new PiiMasker();
 		String maskedSystem = masker.mask(system);

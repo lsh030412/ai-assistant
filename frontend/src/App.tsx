@@ -7,14 +7,17 @@ import {
   HouseIcon,
   InboxIcon,
   MessageCircleIcon,
+  MessagesSquareIcon,
   ReceiptTextIcon,
   SettingsIcon,
 } from 'lucide-react';
 import { listApprovals } from './api/client';
+import { useSession } from './session';
 import Agent from './pages/Agent';
 import Alerts from './pages/Alerts';
 import Approvals from './pages/Approvals';
 import Ask from './pages/Ask';
+import Messenger from './pages/Messenger';
 import Calendar from './pages/Calendar';
 import DocumentDetail from './pages/DocumentDetail';
 import Expenses from './pages/Expenses';
@@ -28,6 +31,7 @@ import SubTabs from './pages/SubTabs';
 
 const MENU = [
   { path: '/', title: '홈', Icon: HouseIcon, also: [] },
+  { path: '/chat', title: '메신저', Icon: MessagesSquareIcon, also: [] },
   { path: '/inbox', title: '받은 자료', Icon: InboxIcon, also: ['/documents'] },
   { path: '/approvals', title: '승인', Icon: CircleCheckIcon, also: [] },
   { path: '/calendar', title: '일정', Icon: CalendarIcon, also: [] },
@@ -55,6 +59,7 @@ function usePendingCount(pathname: string) {
 export default function App() {
   const { pathname } = useLocation();
   const pending = usePendingCount(pathname);
+  const { user, signOut } = useSession();
   const under = (path: string) => pathname === path || pathname.startsWith(`${path}/`);
 
   return (
@@ -78,6 +83,14 @@ export default function App() {
           })}
         </nav>
         <footer className="sidebar-foot">
+          {user && (
+            <p className="who">
+              {user.name}{' '}
+              <button type="button" onClick={signOut}>
+                로그아웃
+              </button>
+            </p>
+          )}
           <HealthStatus />
         </footer>
       </div>
@@ -90,6 +103,7 @@ export default function App() {
         <SubTabs />
         <Routes>
           <Route path="/" element={<Home />} />
+          <Route path="/chat" element={<Messenger />} />
           <Route path="/inbox" element={<Inbox />} />
           <Route path="/approvals" element={<Approvals />} />
           <Route path="/ask" element={<Ask />} />

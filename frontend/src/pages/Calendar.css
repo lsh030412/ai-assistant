@@ -50,15 +50,11 @@
   border-radius: 3px;
 }
 
-.dot-manual {
+.dot-mine {
   background: var(--blue);
 }
 
-.dot-ai {
-  background: var(--amber);
-}
-
-.dot-google {
+.dot-shared {
   background: var(--green);
 }
 
@@ -143,12 +139,7 @@
   white-space: nowrap;
 }
 
-.month .chip-ai {
-  background: var(--amber-soft);
-  color: var(--amber-strong);
-}
-
-.month .chip-google {
+.month .chip-shared {
   background: var(--green-soft);
   color: var(--green-strong);
 }

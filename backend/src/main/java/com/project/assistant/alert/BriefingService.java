@@ -15,6 +15,7 @@ import java.util.Map;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import com.project.assistant.schedule.TaskOwners;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -74,8 +75,11 @@ public class BriefingService {
 
 	private final JdbcTemplate jdbc;
 
+	private final TaskOwners owners;
+
 	public BriefingService(AlertService alerts, ScheduleStore schedule, LlmClient llm, JsonMapper json,
-			JdbcTemplate jdbc) {
+			JdbcTemplate jdbc, TaskOwners owners) {
+		this.owners = owners;
 		this.alerts = alerts;
 		this.schedule = schedule;
 		this.llm = llm;
@@ -88,10 +92,11 @@ public class BriefingService {
 		List<AlertService.Alert> active = alerts.list("ACTIVE");
 		List<EventRow> events = schedule.registeredEvents();
 		List<EventRow> todays = on(events, today);
+		var hidden = owners.hidden();
 		Counts counts = new Counts(
 				(int) schedule.registeredTasks()
 					.stream()
-					.filter(t -> !t.done() && t.due() != null && !t.due().isAfter(today))
+					.filter(t -> !hidden.contains(t.id()) && !t.done() && t.due() != null && !t.due().isAfter(today))
 					.count(),
 				alerts.unansweredMails().size(), todays.size(), on(events, today.plusDays(1)).size(),
 				(int) active.stream().filter(a -> a.kind().equals("EVENT_CONFLICT")).count());

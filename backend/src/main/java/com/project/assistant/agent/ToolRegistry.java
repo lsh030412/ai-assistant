@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import com.project.assistant.schedule.TaskOwners;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -56,8 +57,11 @@ public class ToolRegistry {
 
 	private final ScheduleTools scheduleTools;
 
+	private final TaskOwners owners;
+
 	public ToolRegistry(ScheduleTools scheduleTools, JdbcTemplate jdbc, TransactionTemplate transaction, RagService rag, ApprovalService approvals,
-			LlmClient llm, JsonMapper json) {
+			LlmClient llm, JsonMapper json, TaskOwners owners) {
+		this.owners = owners;
 		this.scheduleTools = scheduleTools;
 		this.jdbc = jdbc;
 		this.transaction = transaction;
@@ -111,6 +115,7 @@ public class ToolRegistry {
 		long id = jdbc.queryForObject(
 				"INSERT INTO tasks (title, due, done, origin, created_at) VALUES (?, ?, FALSE, 'manual', ?) RETURNING id",
 				Long.class, title, date == null ? null : Date.valueOf(date), OffsetDateTime.now());
+		owners.claim(id);
 		return new Plan.Result("할 일을 만들었습니다.", null, null, null,
 				new Plan.TaskRef(id, title, date, false, "manual"));
 	}
@@ -161,6 +166,9 @@ public class ToolRegistry {
 	}
 
 	private Target target(long id) throws ToolException {
+		if (owners.hiddenDocuments().contains(id)) {
+			throw new ToolException(id + "번 문서를 찾을 수 없습니다.");
+		}
 		return jdbc.query("SELECT id, title, file_type, status, raw_text, sender, draft_body IS NOT NULL AS has_draft "
 				+ "FROM documents WHERE id = ?",
 				(rs, row) -> new Target(rs.getLong("id"), rs.getString("title"), rs.getString("file_type"),

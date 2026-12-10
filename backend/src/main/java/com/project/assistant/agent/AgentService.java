@@ -8,6 +8,7 @@ import java.util.concurrent.Executors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import com.project.assistant.auth.CurrentUser;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -74,10 +75,18 @@ public class AgentService implements SmartInitializingSingleton {
 				"INSERT INTO agent_plans (command, status, message, steps, created_at) "
 						+ "VALUES (?, 'PLANNED', ?, ?, ?) RETURNING id",
 				Long.class, command, draft.message(), json.writeValueAsString(draft.steps()), OffsetDateTime.now());
+		if (CurrentUser.id() != null) {
+			jdbc.update("UPDATE agent_plans SET owner_id = ? WHERE id = ?", CurrentUser.id(), id);
+		}
 		return get(id);
 	}
 
 	public Plan get(long id) {
+		Long me = CurrentUser.id();
+		if (me != null && jdbc.queryForObject("SELECT count(*) FROM agent_plans WHERE id = ? AND owner_id <> ?",
+				Long.class, id, me) > 0) {
+			throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "계획을 찾을 수 없습니다.");
+		}
 		return jdbc.query("SELECT id, command, status, message, steps, created_at FROM agent_plans WHERE id = ?",
 				(rs, row) -> new Plan(rs.getLong("id"), rs.getString("command"), rs.getString("status"),
 						rs.getString("message"),
@@ -96,7 +105,18 @@ public class AgentService implements SmartInitializingSingleton {
 			throw new ApiException(HttpStatus.CONFLICT, "CONFLICT", "실행할 수 없는 계획입니다.");
 		}
 		Plan running = get(id);
-		worker.execute(() -> run(id));
+		Long me = CurrentUser.id();
+		worker.execute(() -> {
+			if (me != null) {
+				CurrentUser.set(me);
+			}
+			try {
+				run(id);
+			}
+			finally {
+				CurrentUser.clear();
+			}
+		});
 		return running;
 	}
 
