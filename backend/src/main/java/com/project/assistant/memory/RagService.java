@@ -5,6 +5,10 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.regex.MatchResult;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -85,6 +89,8 @@ public class RagService {
 	public record Answer(boolean found, String answer, List<Citation> citations, String processedBy) {
 	}
 
+	private static final Pattern ADDRESS = Pattern.compile("[\\w.+-]+@[\\w.-]+\\w");
+
 	private final MemoryIndexer indexer;
 
 	private final ChunkStore store;
@@ -125,7 +131,7 @@ public class RagService {
 		List<Citation> citations = citations(reply.path("citations"), hits);
 		String answer = reply.path("answer").isString() ? reply.path("answer").asString().strip() : "";
 		boolean otherTarget = route.local() && (!reply.path("same_target").asBoolean(true)
-				|| inNoSource(reply.path("asked_party").asString(""), question, hits));
+				|| citesSomeoneElse(reply.path("asked_party").asString(""), question, citations));
 		if (otherTarget || !reply.path("found").asBoolean(false) || answer.isEmpty() || citations.isEmpty()) {
 			return new Answer(false, null, List.of(), route.location());
 		}
@@ -133,15 +139,37 @@ public class RagService {
 	}
 
 	/**
-	 * 질문에 나온 거래처 이름이 찾은 자료 어디에도 없으면 다른 거래처의 값으로 답한 것이다. 로컬 모델은 이때도
-	 * 같은 대상이라고 하므로 서버가 글자로 확인한다. 모델이 질문에 없는 이름을 쓴 것은 따지지 않는다.
+	 * 질문에 거래처 이름이 있으면 근거가 그 거래처의 자료여야 한다. 로컬 모델은 다른 거래처의 값을 대면서도 같은
+	 * 대상이라고 하므로 서버가 확인한다. 본문에 이름이 없는 메일(우리가 보낸 확정 메일 등)은, 이름이 나온 자료와
+	 * 상대 주소가 같으면 그 거래처 것으로 본다. 모델이 질문에 없는 이름을 쓴 것은 따지지 않는다.
 	 */
-	private static boolean inNoSource(String party, String question, List<ChunkStore.Hit> hits) {
+	private boolean citesSomeoneElse(String party, String question, List<Citation> citations) {
 		String name = plainName(party);
 		if (name.length() < 2 || !plainName(question).contains(name)) {
 			return false;
 		}
-		return hits.stream().noneMatch(hit -> plainName(hit.title() + " " + hit.content()).contains(name));
+		Map<Long, String> texts = store.readyTexts();
+		List<String> cited = citations.stream().map(c -> texts.getOrDefault(c.documentId(), "")).toList();
+		if (cited.stream().anyMatch(text -> plainName(text).contains(name))) {
+			return false;
+		}
+		// 가장 많은 자료에 나오는 주소는 우리 주소라 상대를 가리지 못한다.
+		Map<String, Long> seen = texts.values()
+			.stream()
+			.flatMap(text -> addresses(text).stream())
+			.collect(Collectors.groupingBy(address -> address, Collectors.counting()));
+		String own = seen.entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse("");
+		Set<String> theirs = texts.values()
+			.stream()
+			.filter(text -> plainName(text).contains(name))
+			.flatMap(text -> addresses(text).stream())
+			.filter(address -> !address.equals(own))
+			.collect(Collectors.toSet());
+		return cited.stream().flatMap(text -> addresses(text).stream()).noneMatch(theirs::contains);
+	}
+
+	private static Set<String> addresses(String text) {
+		return ADDRESS.matcher(text).results().map(MatchResult::group).collect(Collectors.toSet());
 	}
 
 	/** "가나상사", "(주)가나", "㈜ 가나"를 같은 이름으로 본다. */

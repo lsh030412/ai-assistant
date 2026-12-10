@@ -162,9 +162,37 @@ class MemoryApiTests extends ApiTestSupport {
 		assertThat(JSON.readTree(askQuestion().body()).path("found").asBoolean()).isTrue();
 	}
 
+	/** 이름이 나온 자료가 있어도 근거가 다른 상대의 메일이면 버린다. 본문에 이름이 없어도 주소가 같으면 같은 상대다. */
+	@Test
+	void aLocalAnswerMustCiteTheNamedCompanysMail() throws Exception {
+		waitForChunks(mail("price", "owner@me.example", "garam@gana.example", "크라프트 선물상자는 개당 850원으로 합의합니다."));
+		waitForChunks(mail("order", "garam@gana.example", "owner@me.example", "가나상사 박가람입니다. 발주합니다."));
+		waitForChunks(mail("cake", "sodam@bakery.example", "owner@me.example", "소담베이커리입니다. 케이크 상자 문의드립니다."));
+		jdbc.update("UPDATE model_settings SET mode = 'local'");
+
+		localAnswersNaming("소담베이커리");
+		assertThat(JSON.readTree(ask("{\"question\":\"소담베이커리 상자 단가는?\"}").body()).path("found").asBoolean())
+			.isFalse();
+		localAnswersNaming("가나상사");
+		assertThat(JSON.readTree(ask("{\"question\":\"가나상사 상자 단가는?\"}").body()).path("found").asBoolean())
+			.isTrue();
+	}
+
+	private JsonNode mail(String subject, String from, String to, String body) throws Exception {
+		String eml = "From: " + from + "\r\nTo: " + to + "\r\nSubject: " + subject
+				+ "\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n" + body + "\r\n";
+		return uploadAndWait(subject + ".eml", eml.getBytes(StandardCharsets.UTF_8));
+	}
+
+	/** 850원이 적힌 조각을 근거로 대는 가짜 로컬 모델 */
 	private void localAnswersNaming(String party) {
 		localLlm.respondWith((system, user) -> {
-			long chunkId = JSON.readTree(user).path("sources").path(0).path("id").asLong();
+			long chunkId = 0;
+			for (JsonNode source : JSON.readTree(user).path("sources")) {
+				if (source.path("text").asString().contains("850원")) {
+					chunkId = source.path("id").asLong();
+				}
+			}
 			return "{\"asked_party\":" + JSON.writeValueAsString(party)
 					+ ",\"same_target\":true,\"found\":true,\"answer\":\"개당 850원입니다.\",\"citations\":[{\"chunkId\":" + chunkId
 					+ ",\"quote\":\"크라프트 선물상자는 개당 850원으로 합의합니다.\"}]}";
