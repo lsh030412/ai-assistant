@@ -118,7 +118,7 @@ export default function Approvals() {
                         되돌리기
                       </button>
                     ) : (
-                      <span className="hint"> (되돌림)</span>
+                      <span className="hint">{action.undoneAt ? ' (되돌림)' : ' (되돌릴 수 없음)'}</span>
                     )}
                   </li>
                 ))}

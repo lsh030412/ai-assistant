@@ -28,7 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 승인함. AI 결과를 사람이 확인(또는 자율 단계에 따라 자동 확인)하고, 모든 처리를 되돌릴 수 있게 남긴다.
- * 저장소(DB) 밖으로 나가는 처리는 calendar 항목(전용 구글 캘린더 쓰기) 하나뿐이다.
+ * 저장소(DB) 밖으로 나가는 처리는 calendar 항목(전용 구글 캘린더 쓰기)과, 사람이 누른 답장 보내기({@link #send}) 둘뿐이다.
  */
 @Service
 public class ApprovalService {
@@ -45,8 +45,12 @@ public class ApprovalService {
 	private static final Set<String> LEVELS = Set.of("AUTO", "NOTIFY", "APPROVAL");
 
 	public record Item(long id, String type, long refId, Long documentId, String status, String autonomy,
-			String bodyFinal, String suggestedCategory, OffsetDateTime createdAt) {
+			String bodyFinal, String suggestedCategory, OffsetDateTime createdAt, String sentTo,
+			OffsetDateTime sentAt) {
 	}
+
+	/** 보낸 메일의 실행 이력. 되돌릴 수 없다. */
+	public static final String SENT = "DRAFT_SENT";
 
 	public record Action(long id, String kind, String summary, long approvalId, Long documentId, String autonomy,
 			OffsetDateTime at, OffsetDateTime undoneAt) {
@@ -69,7 +73,7 @@ public class ApprovalService {
 	}
 
 	private static final String SELECT_ITEM = "SELECT id, type, ref_id, document_id, status, autonomy, body_final, "
-			+ "suggested_category, created_at FROM approval_items";
+			+ "suggested_category, created_at, sent_to, sent_at FROM approval_items";
 
 	private static final String SELECT_ACTION = "SELECT id, kind, summary, approval_id, document_id, autonomy, "
 			+ "executed_at, undone_at FROM action_log";
@@ -235,6 +239,24 @@ public class ApprovalService {
 		return find(id);
 	}
 
+	/**
+	 * 초안을 승인하고 메일로 보낸다. 사람이 누를 때만 부른다(자율 단계는 여기를 지나지 않는다). 상태를 먼저 잠가 두 번
+	 * 나가지 않게 하고, deliver가 실패하면 모두 되돌아간다.
+	 */
+	@Transactional
+	public Item send(long id, String body, String to, Runnable deliver) {
+		Item item = find(id);
+		String draft = jdbc.queryForObject("SELECT draft_body FROM documents WHERE id = ?", String.class,
+				item.documentId());
+		boolean edited = !body.equals(draft.strip());
+		apply(item, edited ? "EDITED" : "APPROVED", edited ? new Edit(body, null, null, null, null) : null, "APPROVAL");
+		jdbc.update("UPDATE approval_items SET sent_to = ?, sent_at = ? WHERE id = ?", to, OffsetDateTime.now(), id);
+		jdbc.update("UPDATE action_log SET kind = ?, summary = ? WHERE id = "
+				+ "(SELECT max(id) FROM action_log WHERE approval_id = ?)", SENT, "메일 보냄(" + to + "): " + title(item), id);
+		deliver.run();
+		return find(id);
+	}
+
 	/** 상태를 먼저 바꿔 잠근 뒤(동시에 두 번 처리되지 않게) 대상에 반영하고 이력을 남긴다. 실패하면 모두 되돌아간다. */
 	private void apply(Item item, String status, Edit edit, String autonomy) {
 		if (jdbc.update("UPDATE approval_items SET status = ? WHERE id = ? AND status = 'PENDING'", status,
@@ -307,6 +329,9 @@ public class ApprovalService {
 			.stream()
 			.findFirst()
 			.orElseThrow(() -> notFound("실행 이력을 찾을 수 없습니다."));
+		if (action.kind().equals(SENT)) {
+			throw conflict("보낸 메일은 되돌릴 수 없습니다.");
+		}
 		if (jdbc.update("UPDATE action_log SET undone_at = ? WHERE id = ? AND undone_at IS NULL", OffsetDateTime.now(),
 				actionId) != 1) {
 			throw conflict("이미 되돌린 실행입니다.");
@@ -546,7 +571,8 @@ public class ApprovalService {
 		return new Item(rs.getLong("id"), rs.getString("type"), rs.getLong("ref_id"),
 				rs.getObject("document_id", Long.class),
 				rs.getString("status"), rs.getString("autonomy"), rs.getString("body_final"),
-				rs.getString("suggested_category"), rs.getObject("created_at", OffsetDateTime.class));
+				rs.getString("suggested_category"), rs.getObject("created_at", OffsetDateTime.class),
+				rs.getString("sent_to"), rs.getObject("sent_at", OffsetDateTime.class));
 	}
 
 	private Action action(ResultSet rs, int index) throws SQLException {

@@ -5,6 +5,7 @@ import {
   CATEGORIES,
   editApproval,
   rejectItem,
+  sendReply,
   type ApprovalEdit,
   type ApprovalItem,
   type Category,
@@ -25,6 +26,7 @@ export default function ApprovalCard({ item, onDone }: Props) {
   const pending = item.status === 'PENDING';
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
 
   const [body, setBody] = useState(item.bodyOriginal ?? '');
   const [taskTitle, setTaskTitle] = useState(item.task?.title ?? '');
@@ -108,7 +110,23 @@ export default function ApprovalCard({ item, onDone }: Props) {
 
       {item.type === 'draft' && (
         <>
-          <p className="hint">승인해도 발송되지 않습니다.</p>
+          {item.sentAt ? (
+            <p role="status">
+              {item.sendTo}에게 보냈습니다 · {new Date(item.sentAt).toLocaleString('ko-KR')}
+            </p>
+          ) : pending && item.sendTo ? (
+            <p className="hint">
+              받는 사람: <strong>{item.sendTo}</strong> · ‘승인’만 누르면 보내지 않습니다.
+              {!item.sendReady && (
+                <>
+                  {' '}
+                  여기서 바로 보내려면 <Link to="/settings">설정</Link>에서 Gmail을 다시 연결해 보내기를 허용하세요.
+                </>
+              )}
+            </p>
+          ) : (
+            <p className="hint">승인해도 발송되지 않습니다.</p>
+          )}
           <AppliedRules rules={item.appliedStyleRules} />
           {item.status === 'EDITED' && (
             <p className="hint">
@@ -222,8 +240,36 @@ export default function ApprovalCard({ item, onDone }: Props) {
           />
         )}
 
-      {pending && (
+      {pending && confirming && item.sendTo && (
+        <div role="group" aria-label="보내기 확인">
+          <p>
+            <strong>{item.sendTo}</strong>에게 위 내용으로 메일을 보냅니다. 보낸 메일은 되돌릴 수 없습니다.
+          </p>
+          <p>
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={busy}
+              onClick={() => void run(() => sendReply(item.id, item.sendTo!, body))}
+            >
+              보내기
+            </button>{' '}
+            <button type="button" disabled={busy} onClick={() => setConfirming(false)}>
+              취소
+            </button>
+          </p>
+        </div>
+      )}
+
+      {pending && !confirming && (
         <p>
+          {item.sendTo && item.sendReady && (
+            <>
+              <button type="button" disabled={busy || !body.trim()} onClick={() => setConfirming(true)}>
+                승인하고 보내기
+              </button>{' '}
+            </>
+          )}
           {item.type !== 'receipt' && (
             <button type="button" className="btn-primary" disabled={busy} onClick={() => void approve()}>
               {changed ? '수정 후 승인' : '승인'}

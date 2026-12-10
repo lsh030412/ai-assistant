@@ -23,7 +23,10 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 구글 OAuth와 Gmail REST API. 범위는 gmail.readonly 하나이고 GET으로만 메일함을 읽는다. 토큰·코드는 로그에 남기지 않는다. */
+/**
+ * 구글 OAuth와 Gmail REST API. 범위는 읽기(gmail.readonly)와 보내기(gmail.send) 둘뿐이고 메일함은 바꾸지 않는다.
+ * 토큰·코드는 로그에 남기지 않는다.
+ */
 @Component
 public class GoogleGmailGateway implements GmailGateway {
 
@@ -37,7 +40,9 @@ public class GoogleGmailGateway implements GmailGateway {
 
 	private final String apiUrl;
 
-	private static final String SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
+	private static final String READ_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
+
+	private static final String SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send";
 
 	private final JsonMapper json;
 
@@ -78,7 +83,7 @@ public class GoogleGmailGateway implements GmailGateway {
 		params.put("client_id", clientId);
 		params.put("redirect_uri", redirectUri);
 		params.put("response_type", "code");
-		params.put("scope", SCOPE);
+		params.put("scope", READ_SCOPE + " " + SEND_SCOPE);
 		params.put("access_type", "offline");
 		params.put("prompt", "consent");
 		params.put("state", state);
@@ -94,10 +99,12 @@ public class GoogleGmailGateway implements GmailGateway {
 			throw new GmailException("구글이 토큰을 주지 않았습니다. 다시 연결해 주세요.", true);
 		}
 		// 동의 화면에서 메일 읽기 권한을 빼고 허용한 경우
-		if (!body.path("scope").asString("").contains(SCOPE)) {
+		String granted = body.path("scope").asString("");
+		if (!granted.contains(READ_SCOPE)) {
 			throw new GmailException("Gmail 읽기 권한이 허용되지 않았습니다.", true);
 		}
-		return new Tokens(refresh, access);
+		// 보내기를 빼고 허용해도 읽기 연결은 된다.
+		return new Tokens(refresh, access, granted.contains(SEND_SCOPE));
 	}
 
 	@Override
@@ -133,6 +140,29 @@ public class GoogleGmailGateway implements GmailGateway {
 		}
 		catch (IllegalArgumentException ex) {
 			throw new GmailException("메일 원본을 읽지 못했습니다.", false);
+		}
+	}
+
+	@Override
+	public void send(String accessToken, byte[] raw) throws GmailException {
+		HttpRequest request = HttpRequest.newBuilder(URI.create(apiUrl + "/messages/send"))
+			.timeout(Duration.ofSeconds(30))
+			.header("Authorization", "Bearer " + accessToken)
+			.header("Content-Type", "application/json")
+			.POST(HttpRequest.BodyPublishers.ofString(
+					json.writeValueAsString(Map.of("raw", Base64.getUrlEncoder().encodeToString(raw)))))
+			.build();
+		HttpResponse<String> response;
+		try {
+			response = send(request);
+		}
+		catch (GmailException ex) {
+			// 응답을 못 받았으면 이미 나갔을 수도 있다.
+			throw new GmailException("보냈는지 확인하지 못했습니다. Gmail 보낸편지함을 확인한 뒤 다시 시도하세요.", false);
+		}
+		if (response.statusCode() != 200) {
+			throw new GmailException("Gmail이 보내기를 거절했습니다(HTTP " + response.statusCode() + ").",
+					response.statusCode() == 401);
 		}
 	}
 
