@@ -18,7 +18,7 @@ public final class ScheduleDtos {
 
 	public record EventDto(long id, String title, OffsetDateTime start, OffsetDateTime end, boolean allDay,
 			String location, String note, String origin, String evidence, Long sourceDocumentId, String googleEventId,
-			String syncState, String approvalStatus, Long approvalId, List<Long> conflicts) {
+			String syncState, String approvalStatus, Long approvalId, List<Long> conflicts, boolean shared) {
 
 		public EventDto {
 			start = Zones.kst(start);
@@ -39,7 +39,7 @@ public final class ScheduleDtos {
 	public static EventDto event(EventRow e, List<EventRow> registered) {
 		return new EventDto(e.id(), e.title(), e.start(), e.end(), e.allDay(), e.location(), e.note(), e.origin(),
 				e.evidence(), e.sourceDocumentId(), e.googleEventId(), e.syncState(), e.approvalStatus(),
-				e.approvalId(), ScheduleRules.conflicts(e, registered));
+				e.approvalId(), ScheduleRules.conflicts(e, registered), e.shared());
 	}
 
 }

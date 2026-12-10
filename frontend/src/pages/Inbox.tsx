@@ -27,6 +27,7 @@ const FILE_TYPE_LABEL: Record<DocumentFileType, string> = {
   pdf: 'PDF',
   csv: 'CSV',
   slack_msg: 'Slack',
+  chat_msg: '메신저',
 };
 
 type ListState =
@@ -45,6 +46,7 @@ const FILE_ICON = {
   pdf: FileTextIcon,
   csv: TableIcon,
   slack_msg: MessageSquareIcon,
+  chat_msg: MessageSquareIcon,
 } as const;
 
 function FileIcon({ type }: { type?: DocumentFileType }) {

@@ -26,8 +26,12 @@ function apiBase(): string {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${apiBase()}${path}`, {
     ...init,
+    // 로그인 쿠키를 함께 보낸다.
+    credentials: 'include',
     headers: { Accept: 'application/json', ...init?.headers },
   });
+  // 로그인이 풀렸으면 로그인 화면으로 돌아간다.
+  if (response.status === 401 && !path.startsWith('/api/auth/')) window.dispatchEvent(new Event('auth-expired'));
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as ErrorBody | null;
     throw new ApiError(response.status, body);
@@ -210,3 +214,33 @@ export const getModelSettings = () => request<ModelSettings>('/api/settings/mode
 export const updateModelSettings = (mode: ModelSettings['mode']) =>
   request<ModelSettings>('/api/settings/model', sendJson('PUT', { mode }));
 export const listLlmLogs = () => request<{ items: LlmCallLog[]; total: number }>('/api/llm-logs');
+
+export type User = components['schemas']['User'];
+export type AuthStatus = components['schemas']['AuthStatus'];
+export type ChatRoom = components['schemas']['ChatRoom'];
+export type ChatMessage = components['schemas']['ChatMessage'];
+type NewUser = { loginId: string; name: string; password: string };
+
+const post = <T>(path: string, body?: unknown) =>
+  request<T>(path, body === undefined ? { method: 'POST' } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+export const getAuthStatus = () => request<AuthStatus>('/api/auth/status');
+export const setupAccount = (user: NewUser) => post<User>('/api/auth/setup', user);
+export const login = (loginId: string, password: string) => post<User>('/api/auth/login', { loginId, password });
+export const logout = () => post<void>('/api/auth/logout');
+export const addUser = (user: NewUser) => post<User>('/api/auth/users', user);
+export const listUsers = () => request<{ items: User[] }>('/api/chat/users');
+export const listRooms = () => request<{ items: ChatRoom[] }>('/api/chat/rooms');
+export const createRoom = (memberIds: number[], name: string) => post<ChatRoom>('/api/chat/rooms', { memberIds, name });
+export const listMessages = (roomId: number, after: number) =>
+  request<{ items: ChatMessage[] }>(`/api/chat/rooms/${roomId}/messages?after=${after}`);
+export const sendChatFile = (roomId: number, file: File) => {
+  const form = new FormData();
+  form.append('file', file);
+  return request<ChatMessage>(`/api/chat/rooms/${roomId}/files`, { method: 'POST', body: form });
+};
+/** 사진 표시와 내려받기에 쓰는 주소. 로그인 쿠키가 함께 가서 방 멤버만 받는다. */
+export const chatFileUrl = (messageId: number) => `${import.meta.env.VITE_API_BASE}/api/chat/messages/${messageId}/file`;
+export const sendMessage = (roomId: number, body: string) => post<ChatMessage>(`/api/chat/rooms/${roomId}/messages`, { body });
+export const analyzeRoom = (roomId: number) =>
+  post<components['schemas']['ChatAnalysis']>(`/api/chat/rooms/${roomId}/analyze`);

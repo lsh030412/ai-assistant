@@ -12,6 +12,7 @@ dist/
 
 # 업로드 파일
 uploads/
+uploads-messenger/
 
 # 키·인증 파일
 *.pem

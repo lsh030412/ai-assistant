@@ -7,6 +7,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import com.project.assistant.schedule.TaskOwners;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -37,7 +38,10 @@ public class AlertService {
 
 	private final SlackNotifier slack;
 
-	public AlertService(JdbcTemplate jdbc, ScheduleStore schedule, SlackNotifier slack) {
+	private final TaskOwners owners;
+
+	public AlertService(JdbcTemplate jdbc, ScheduleStore schedule, SlackNotifier slack, TaskOwners owners) {
+		this.owners = owners;
 		this.jdbc = jdbc;
 		this.schedule = schedule;
 		this.slack = slack;
@@ -55,7 +59,7 @@ public class AlertService {
 
 	/** @return 이번에 새로 ACTIVE가 된 알림 수 */
 	public synchronized int scan() {
-		List<AlertRules.Candidate> found = AlertRules.evaluate(schedule.registeredTasks(), schedule.registeredEvents(),
+		List<AlertRules.Candidate> found = AlertRules.evaluate(schedule.registeredTasks(), schedule.allRegisteredEvents(),
 				unansweredMails(), OffsetDateTime.now(Zones.KST));
 		int created = 0;
 		Set<String> keys = new HashSet<>();
@@ -93,9 +97,27 @@ public class AlertService {
 					"status는 " + String.join(", ", STATUSES) + " 중 하나여야 합니다.");
 		}
 		scan();
+		// 점검은 모두의 것을 하고, 보여 줄 때 남의 할 일 알림을 뺀다.
+		var hidden = owners.hidden();
+		var documents = owners.hiddenDocuments();
+		var events = owners.hiddenEvents();
+		// 겹침 알림에는 두 일정의 제목이 들어가서, 하나라도 못 보는 일정이면 뺀다.
+		var conflicts = new HashSet<Long>();
+		jdbc.query("SELECT id, alert_key FROM alerts WHERE alert_key LIKE 'EVENT_CONFLICT:%'", (rs) -> {
+			String[] key = rs.getString("alert_key").split(":");
+			if (events.contains(Long.parseLong(key[1])) || events.contains(Long.parseLong(key[2]))) {
+				conflicts.add(rs.getLong("id"));
+			}
+		});
 		return jdbc.query(SELECT + " ORDER BY priority DESC, id", this::alert)
 			.stream()
 			.filter(a -> a.status().equals(wanted))
+			.filter(a -> !("task".equals(a.targetType()) && hidden.contains(a.targetId())))
+			.filter(a -> !conflicts.contains(a.id()))
+			// 일정 알림은 남기고 원문 링크만 뺀다.
+			.map(a -> a.documentId() == null || !documents.contains(a.documentId()) ? a
+					: new Alert(a.id(), a.kind(), a.title(), a.detail(), a.priority(), a.status(), a.snoozedUntil(),
+							null, a.targetType(), a.targetId(), a.slackNotifiedAt()))
 			.toList();
 	}
 

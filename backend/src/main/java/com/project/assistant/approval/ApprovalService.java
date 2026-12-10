@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.project.assistant.schedule.TaskOwners;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -90,8 +91,11 @@ public class ApprovalService {
 
 	private final ScheduleStore store;
 
+	private final TaskOwners owners;
+
 	public ApprovalService(CalendarWriter calendar, ScheduleStore store, JdbcTemplate jdbc, JsonMapper json, ReceiptStore receipts,
-			@Value("${app.approval.confidence-threshold:0.7}") float confidenceThreshold) {
+			@Value("${app.approval.confidence-threshold:0.7}") float confidenceThreshold, TaskOwners owners) {
+		this.owners = owners;
 		this.calendar = calendar;
 		this.store = store;
 		this.jdbc = jdbc;
@@ -196,12 +200,26 @@ public class ApprovalService {
 			sql.append(" AND status = ?");
 			args.add(status);
 		}
-		return jdbc.query(sql.append(" ORDER BY id DESC").toString(), this::item, args.toArray());
+		var hidden = owners.hidden();
+		var documents = owners.hiddenDocuments();
+		var events = owners.hiddenEvents();
+		return jdbc.query(sql.append(" ORDER BY id DESC").toString(), this::item, args.toArray())
+			.stream()
+			.filter(item -> !(item.type().equals("task") && hidden.contains(item.refId())))
+			.filter(item -> !(item.type().equals("event") && events.contains(item.refId())))
+			.filter(item -> item.documentId() == null || !documents.contains(item.documentId()))
+			.toList();
 	}
 
 	public Item find(long id) {
+		var hidden = owners.hidden();
+		var documents = owners.hiddenDocuments();
+		var events = owners.hiddenEvents();
 		return jdbc.query(SELECT_ITEM + " WHERE id = ?", this::item, id)
 			.stream()
+			.filter(item -> !(item.type().equals("task") && hidden.contains(item.refId())))
+			.filter(item -> !(item.type().equals("event") && events.contains(item.refId())))
+			.filter(item -> item.documentId() == null || !documents.contains(item.documentId()))
 			.findFirst()
 			.orElseThrow(() -> notFound("승인 항목을 찾을 수 없습니다."));
 	}
@@ -216,7 +234,20 @@ public class ApprovalService {
 	}
 
 	public List<Action> actions() {
-		return jdbc.query(SELECT_ACTION + " ORDER BY id DESC", this::action);
+		var hidden = owners.hidden();
+		var others = new java.util.HashSet<Long>();
+		var events = owners.hiddenEvents();
+		jdbc.query("SELECT id, type, ref_id FROM approval_items WHERE type IN ('task', 'event')", (rs) -> {
+			if ((rs.getString("type").equals("task") ? hidden : events).contains(rs.getLong("ref_id"))) {
+				others.add(rs.getLong("id"));
+			}
+		});
+		var documents = owners.hiddenDocuments();
+		return jdbc.query(SELECT_ACTION + " ORDER BY id DESC", this::action)
+			.stream()
+			.filter(action -> !others.contains(action.approvalId()))
+			.filter(action -> action.documentId() == null || !documents.contains(action.documentId()))
+			.toList();
 	}
 
 	// ---------------- 처리 ----------------

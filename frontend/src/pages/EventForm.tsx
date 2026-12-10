@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { createEvent, deleteEvent, updateEvent, type CalendarEvent } from '../api/client';
-import { inputValue, ORIGIN_BADGE, SYNC_LABEL, timeLabel, dayOf, toIso } from './calendarDates';
+import { inputValue, ORIGIN_BADGE, timeLabel, dayOf, toIso } from './calendarDates';
 
 type Props = {
   /** 고칠 일정. 없으면 새로 만든다. */
@@ -13,7 +13,7 @@ type Props = {
   onClose: () => void;
 };
 
-/** 일정 추가·수정·삭제. 구글에서 가져온 일정은 보기만 한다. */
+/** 일정 추가·수정·삭제. */
 export default function EventForm({ event, day, all, onSaved, onClose }: Props) {
   const [title, setTitle] = useState(event?.title ?? '');
   const [allDay, setAllDay] = useState(event?.allDay ?? false);
@@ -21,11 +21,11 @@ export default function EventForm({ event, day, all, onSaved, onClose }: Props) 
   const [end, setEnd] = useState(inputValue(event?.end, event?.allDay ?? false));
   const [location, setLocation] = useState(event?.location ?? '');
   const [note, setNote] = useState(event?.note ?? '');
+  const [shared, setShared] = useState(event?.shared ?? false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const readOnly = event?.origin === 'google';
   const conflicts = all.filter((other) => event?.conflicts?.includes(other.id));
 
   const toggleAllDay = (checked: boolean) => {
@@ -54,6 +54,7 @@ export default function EventForm({ event, day, all, onSaved, onClose }: Props) 
       allDay,
       location: location || undefined,
       note: note || undefined,
+      shared: event ? shared : shared || undefined,
     };
     void run(() => (event ? updateEvent(event.id, input) : createEvent(input)));
   };
@@ -63,8 +64,8 @@ export default function EventForm({ event, day, all, onSaved, onClose }: Props) 
       <h2>{event ? event.title : '새 일정'}</h2>
       {event && (
         <p className="hint">
-          {ORIGIN_BADGE[event.origin] && <span className="badge">{ORIGIN_BADGE[event.origin]}</span>}{' '}
-          {event.syncState && SYNC_LABEL[event.syncState]}
+          {event.shared ? '공유 일정' : '내 일정'}{' '}
+          {ORIGIN_BADGE[event.origin] && <span className="badge">{ORIGIN_BADGE[event.origin]}</span>}
           {event.sourceDocumentId != null && (
             <>
               {' · '}
@@ -79,14 +80,13 @@ export default function EventForm({ event, day, all, onSaved, onClose }: Props) 
           시간이 겹칩니다: {conflicts.map((c) => `${c.title} (${dayOf(c.start)} ${timeLabel(c)})`).join(', ')}
         </p>
       )}
-      {readOnly && <p>구글에서 가져온 일정은 구글 캘린더에서 고쳐 주세요.</p>}
       <form onSubmit={submit} className="approval-fields">
         <label>
           제목
-          <input value={title} required disabled={readOnly} onChange={(e) => setTitle(e.target.value)} />
+          <input value={title} required onChange={(e) => setTitle(e.target.value)} />
         </label>
         <label>
-          <input type="checkbox" checked={allDay} disabled={readOnly} onChange={(e) => toggleAllDay(e.target.checked)} />
+          <input type="checkbox" checked={allDay} onChange={(e) => toggleAllDay(e.target.checked)} />
           종일
         </label>
         <label>
@@ -95,7 +95,7 @@ export default function EventForm({ event, day, all, onSaved, onClose }: Props) 
             type={allDay ? 'date' : 'datetime-local'}
             value={start}
             required
-            disabled={readOnly}
+           
             onChange={(e) => setStart(e.target.value)}
           />
         </label>
@@ -104,25 +104,27 @@ export default function EventForm({ event, day, all, onSaved, onClose }: Props) 
           <input
             type={allDay ? 'date' : 'datetime-local'}
             value={end}
-            disabled={readOnly}
+           
             onChange={(e) => setEnd(e.target.value)}
           />
         </label>
         <label>
           장소
-          <input value={location} disabled={readOnly} onChange={(e) => setLocation(e.target.value)} />
+          <input value={location} onChange={(e) => setLocation(e.target.value)} />
         </label>
         <label>
           메모
-          <textarea rows={2} value={note} disabled={readOnly} onChange={(e) => setNote(e.target.value)} />
+          <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+        </label>
+        <label>
+          <input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} />
+          모든 직원에게 공유
         </label>
         <p>
-          {!readOnly && (
-            <button type="submit" disabled={busy || !title.trim()}>
-              저장
-            </button>
-          )}{' '}
-          {event && !readOnly && !confirming && (
+          <button type="submit" disabled={busy || !title.trim()}>
+            저장
+          </button>{' '}
+          {event && !confirming && (
             <button type="button" disabled={busy} onClick={() => setConfirming(true)}>
               삭제
             </button>

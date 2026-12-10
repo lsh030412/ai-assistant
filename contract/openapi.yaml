@@ -34,6 +34,7 @@ servers:
   - url: http://localhost:18080
     description: 로컬 개발 (CORS는 React 개발 서버만 허용)
 tags:
+  - { name: messenger, description: 로그인과 사내 메신저 }
   - name: health
   - name: input
   - name: receipts
@@ -46,6 +47,199 @@ tags:
   - name: settings
   - name: slack
 paths:
+  /api/auth/status:
+    get:
+      tags: [messenger]
+      summary: 로그인 상태
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthStatus' }
+  /api/auth/setup:
+    post:
+      tags: [messenger]
+      summary: 첫 계정(관리자) 만들기. 계정이 하나라도 있으면 409
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [loginId, name, password], properties: { loginId: { type: string }, name: { type: string }, password: { type: string, minLength: 8 } } }
+      responses:
+        '201':
+          description: 성공
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/auth/login:
+    post:
+      tags: [messenger]
+      summary: 로그인. 세션 쿠키를 준다
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [loginId, password], properties: { loginId: { type: string }, password: { type: string } } }
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/auth/logout:
+    post:
+      tags: [messenger]
+      summary: 로그아웃
+      responses:
+        '204':
+          description: 성공
+  /api/auth/users:
+    post:
+      tags: [messenger]
+      summary: 직원 계정 만들기(관리자만)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [loginId, name, password], properties: { loginId: { type: string }, name: { type: string }, password: { type: string, minLength: 8 } } }
+      responses:
+        '201':
+          description: 성공
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/chat/users:
+    get:
+      tags: [messenger]
+      summary: 직원 목록
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/User' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/chat/rooms:
+    get:
+      tags: [messenger]
+      summary: 내가 들어 있는 채팅방
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/ChatRoom' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [messenger]
+      summary: 채팅방 만들기. 상대가 한 명이고 이름이 없으면 1:1(이미 있으면 그 방)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [memberIds], properties: { name: { type: string }, memberIds: { type: array, items: { type: integer, format: int64 } } } }
+      responses:
+        '201':
+          description: 성공
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChatRoom' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/chat/rooms/{id}/messages:
+    get:
+      tags: [messenger]
+      summary: after보다 뒤의 메시지(최대 200개). 멤버가 아니면 404
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { name: after, in: query, schema: { type: integer, format: int64, default: 0 } }
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/ChatMessage' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [messenger]
+      summary: 메시지 보내기(1~2000자)
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [body], properties: { body: { type: string } } }
+      responses:
+        '201':
+          description: 성공
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChatMessage' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/chat/rooms/{id}/files:
+    post:
+      tags: [messenger]
+      summary: 사진·파일을 올린다(최대 10MB). 멤버가 아니면 404
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '201':
+          description: 올린 파일 메시지
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChatMessage' }
+        '400': { description: 빈 파일 }
+        '404': { description: 없는 방이거나 멤버가 아님 }
+        '413': { description: 10MB 초과 }
+  /api/chat/messages/{id}/file:
+    get:
+      tags: [messenger]
+      summary: 올린 파일 받기. 사진은 바로 보여 주고 나머지는 내려받는다
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: 파일 내용
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '404': { description: 파일이 아니거나 그 방의 멤버가 아님 }
+  /api/chat/rooms/{id}/analyze:
+    post:
+      tags: [messenger]
+      summary: 아직 정리하지 않은 대화를 지금 정리한다. 결과는 모든 직원이 본다
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '202':
+          description: 성공
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChatAnalysis' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
   /api/health:
     get:
       operationId: getHealth
@@ -1431,6 +1625,46 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
   schemas:
+    User:
+      type: object
+      required: [id, loginId, name, admin]
+      properties:
+        id: { type: integer, format: int64 }
+        loginId: { type: string }
+        name: { type: string }
+        admin: { type: boolean }
+    AuthStatus:
+      type: object
+      required: [required, setupNeeded]
+      properties:
+        required: { type: boolean }
+        setupNeeded: { type: boolean, description: 계정이 하나도 없음 }
+        user: { $ref: '#/components/schemas/User' }
+    ChatRoom:
+      type: object
+      required: [id, kind, name, unread]
+      properties:
+        id: { type: integer, format: int64 }
+        kind: { type: string, enum: [ALL, GROUP, DIRECT] }
+        name: { type: string }
+        unread: { type: integer }
+    ChatMessage:
+      type: object
+      required: [id, userId, userName, body, sentAt]
+      properties:
+        file: { type: boolean, description: 파일 메시지면 true이고 body는 파일 이름 }
+        id: { type: integer, format: int64 }
+        userId: { type: integer, format: int64 }
+        userName: { type: string }
+        body: { type: string }
+        sentAt: { type: string, format: date-time }
+        documentId: { type: integer, format: int64, description: 정리한 문서. 아직이면 없음 }
+    ChatAnalysis:
+      type: object
+      required: [documentId, messageCount]
+      properties:
+        documentId: { type: integer, format: int64 }
+        messageCount: { type: integer }
     Error:
       type: object
       required: [code, message]
@@ -1458,7 +1692,7 @@ components:
       enum: [cloud, local]
     DocumentFileType:
       type: string
-      enum: [eml, kakao_txt, image, pdf, csv, slack_msg]
+      enum: [eml, kakao_txt, image, pdf, csv, slack_msg, chat_msg]
     DocumentSummary:
       type: object
       required: [id, source, status, createdAt]
@@ -1466,7 +1700,7 @@ components:
         id: { type: integer, format: int64 }
         source:
           type: string
-          description: 입력 경로. 올린 .eml·이미지·PDF·CSV는 upload, 올린 카톡 txt는 kakao_txt, Gmail 동기화는 gmail, Slack 입력 채널은 slack
+          description: 입력 경로. 올린 .eml·이미지·PDF·CSV는 upload, 올린 카톡 txt는 kakao_txt, Gmail 동기화는 gmail, Slack 입력 채널은 slack, 사내 메신저 대화는 messenger
           enum: [upload, gmail, kakao_txt, slack]
         fileType: { $ref: '#/components/schemas/DocumentFileType' }
         originalFilename: { type: string, nullable: true, description: 업로드한 파일 이름. Gmail 문서는 없음 }
@@ -1595,6 +1829,9 @@ components:
           description: 시각 없이 날짜만 정해진 일정 (예 오전만 적힌 일정, 종일)
         location: { type: string, nullable: true }
         note: { type: string, nullable: true }
+        shared:
+          type: boolean
+          description: true면 모든 직원이 본다. 비우면 만들 때는 본인 일정, 고칠 때는 그대로
     Event:
       allOf:
         - $ref: '#/components/schemas/EventInput'
@@ -1890,6 +2127,7 @@ components:
         mode: { type: string, enum: [cloud, local, auto] }
         localModel: { type: string, description: 로컬 모델 이름(서버 설정) }
         localAvailable: { type: boolean, description: 지금 로컬 모델에 접속할 수 있고 그 모델이 있는지 }
+        cloudEnabled: { type: boolean, description: false면 클라우드를 끊은 설치. mode는 항상 local }
     LlmCallLog:
       type: object
       required: [id, at, model, purpose, masked, success]

@@ -3,8 +3,10 @@ package com.project.assistant.memory;
 import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.stream.Collectors;
 import java.util.Map;
 
+import com.project.assistant.schedule.TaskOwners;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -19,7 +21,10 @@ public class ChunkStore {
 
 	private final JdbcTemplate jdbc;
 
-	public ChunkStore(JdbcTemplate jdbc) {
+	private final TaskOwners owners;
+
+	public ChunkStore(JdbcTemplate jdbc, TaskOwners owners) {
+		this.owners = owners;
 		this.jdbc = jdbc;
 	}
 
@@ -67,8 +72,13 @@ public class ChunkStore {
 
 	/** 질문과 가까운 순서(코사인 거리) */
 	public List<Hit> search(float[] query, String model, int limit) {
+		// 번호(숫자)만 이어 붙인다.
+		String visible = owners.hiddenDocuments()
+			.stream()
+			.map(id -> " AND d.id <> " + id.longValue())
+			.collect(Collectors.joining());
 		return jdbc.query("SELECT c.id, c.document_id, c.content, d.title, d.file_type, d.received_at FROM chunks c "
-				+ "JOIN documents d ON d.id = c.document_id WHERE d.status = 'READY' AND c.model = ? "
+				+ "JOIN documents d ON d.id = c.document_id WHERE d.status = 'READY' AND c.model = ?" + visible + " "
 				+ "ORDER BY c.embedding <=> CAST(? AS vector), c.id LIMIT ?",
 				(rs, row) -> new Hit(rs.getLong("id"), rs.getLong("document_id"), rs.getString("content"),
 						rs.getString("title"), rs.getString("file_type"),

@@ -148,6 +148,9 @@ final class PromptBuilder {
 		if (sender != null && !sender.isBlank()) {
 			sb.append("[보낸 사람] ").append(sender).append('\n');
 		}
+		if (type == FileType.CHAT_MSG) {
+			sb.append(CHAT_HINT);
+		}
 		String body = type == FileType.IMAGE ? expandShortDates(text) : text;
 		sb.append(OPEN).append('\n').append(body.replace(OPEN, "").replace(CLOSE, "")).append('\n').append(CLOSE).append('\n');
 		if (retryHint != null) {
@@ -155,6 +158,11 @@ final class PromptBuilder {
 		}
 		return sb.toString();
 	}
+
+	private static final String CHAT_HINT = """
+			[참고] 한 메시지에 여러 일이 섞여 있으면 하나도 빠뜨리지 않는다.
+			시각이나 날짜가 있는 회의·미팅·약속은 events에, 누군가 해야 하는 행동은 tasks에 넣는다. 같은 메시지에서 둘 다 나올 수 있다.
+			""";
 
 	/** 영수증의 "25/09/21 15:47"처럼 시각이 붙은 두 자리 연도를 2025-09-21로 풀어 준다. 모델이 일/월/년으로 뒤집어 읽는다. */
 	private static final Pattern SHORT_DATE = Pattern
@@ -172,6 +180,7 @@ final class PromptBuilder {
 			case PDF -> "PDF 문서";
 			case IMAGE -> "이미지";
 			case SLACK_MSG -> "Slack 메시지";
+			case CHAT_MSG -> "사내 메신저 대화";
 		};
 	}
 

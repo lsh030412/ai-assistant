@@ -21,6 +21,11 @@ spring:
 
 server:
   port: 18080
+  servlet:
+    session:
+      timeout: 7d
+      cookie:
+        same-site: strict
   tomcat:
     # 한도를 넘은 업로드에도 413 응답을 끝까지 돌려주기 위해 넘친 본문을 읽어 버리는 상한
     max-swallow-size: 20MB
@@ -29,6 +34,8 @@ app:
   # 원본 파일을 저장하는 폴더 (저장소 밖 로컬 폴더, .gitignore에 uploads/ 있음)
   upload-dir: ${UPLOAD_DIR:uploads}
   llm:
+    # 메신저 버전은 클라우드를 끊는다. false면 아래 값은 쓰이지 않고 모든 분석이 로컬 모델로 간다.
+    cloud-enabled: false
     # 클라우드 LLM(Groq의 OpenAI 호환 API). 키와 모델은 환경 변수로만 받는다.
     base-url: https://api.groq.com/openai/v1
     api-key: ${CLOUD_LLM_API_KEY:}
@@ -47,7 +54,10 @@ app:
     keep-alive: 5m
     timeout-seconds: 600
   ocr:
-    # 네이버 CLOVA OCR(General). 키와 주소는 환경 변수로만 받는다. 호출마다 요금이 나가므로 결과를 저장해 다시 쓴다.
+    # local(자체 vision-ocr: OpenCV + PaddleOCR) 또는 clova(네이버 CLOVA OCR)
+    provider: ${OCR_PROVIDER:local}
+    local-url: ${OCR_LOCAL_URL:http://127.0.0.1:18090}
+    # 네이버 CLOVA OCR(General). provider=clova일 때만 사용한다.
     api-key: ${OCR_API_KEY:}
     invoke-url: ${OCR_INVOKE_URL:}
     max-attempts: 2
@@ -72,20 +82,28 @@ app:
     poll-minutes: 10
   # Slack. 토큰은 환경 변수로만 받는다. 채널은 id(C로 시작) 쉼표 목록이다.
   slack:
-    bot-token: ${SLACK_BOT_TOKEN:}
-    app-token: ${SLACK_APP_TOKEN:}
+    # 메신저 버전은 Slack 연동을 끊는다. 환경 변수에 토큰이 있어도 읽지 않는다.
+    bot-token: ""
+    app-token: ""
     # 이 채널의 메시지만 가져온다(읽기 전용)
     input-channels: ${SLACK_INPUT_CHANNELS:}
     # 알림을 보내는 채널 하나. 앱이 Slack에 쓰는 곳은 여기뿐이다.
     notify-channel: ${SLACK_NOTIFY_CHANNEL:}
     # 실시간 수신(Socket Mode). 토큰과 입력 채널이 없으면 켜지지 않는다.
-    socket-enabled: ${SLACK_SOCKET_ENABLED:true}
+    socket-enabled: false
+  # 로그인해야 API를 쓸 수 있다
+  auth:
+    required: true
+  # 사내 메신저. 대화가 이 시간(초) 동안 멈추면 AI가 정리한다. 0이면 끈다
+  chat:
+    analyze-idle-seconds: 120
   # 알림 주기 점검 간격(분). 0이면 끈다
   alerts:
     scan-minutes: 10
   # 구글 캘린더. OAuth 클라이언트는 gmail 것을 같이 쓰고, 설정한 보조 캘린더 하나만 다룬다.
   calendar:
-    id: ${GCAL_CALENDAR_ID:}
+    # 메신저 버전은 구글 캘린더를 쓰지 않는다.
+    id: ""
     redirect-uri: http://localhost:18080/api/calendar/google/callback
   # Gmail 연결 뒤 돌려보낼 화면 주소
   frontend-url: http://localhost:5173

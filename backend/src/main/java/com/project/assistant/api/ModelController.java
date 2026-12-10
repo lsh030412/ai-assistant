@@ -2,6 +2,7 @@ package com.project.assistant.api;
 
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -15,7 +16,7 @@ import com.project.assistant.llm.ModelSettings;
 @RestController
 public class ModelController {
 
-	public record ModelDto(String mode, String localModel, boolean localAvailable) {
+	public record ModelDto(String mode, String localModel, boolean localAvailable, boolean cloudEnabled) {
 	}
 
 	public record ModelUpdate(String mode) {
@@ -30,7 +31,11 @@ public class ModelController {
 
 	private final LlmLogStore logs;
 
-	public ModelController(ModelSettings settings, LocalLlmGateway local, LlmLogStore logs) {
+	private final boolean cloudEnabled;
+
+	public ModelController(ModelSettings settings, LocalLlmGateway local, LlmLogStore logs,
+			@Value("${app.llm.cloud-enabled}") boolean cloudEnabled) {
+		this.cloudEnabled = cloudEnabled;
 		this.settings = settings;
 		this.local = local;
 		this.logs = logs;
@@ -38,7 +43,7 @@ public class ModelController {
 
 	@GetMapping("/api/settings/model")
 	public ModelDto get() {
-		return new ModelDto(settings.mode(), local.model(), local.available());
+		return new ModelDto(cloudEnabled ? settings.mode() : "local", local.model(), local.available(), cloudEnabled);
 	}
 
 	@PutMapping("/api/settings/model")

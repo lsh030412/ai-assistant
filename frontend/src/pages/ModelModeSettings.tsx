@@ -42,6 +42,20 @@ export default function ModelModeSettings() {
     }
   };
 
+  if (settings?.cloudEnabled === false) {
+    return (
+      <section aria-label="모델 모드">
+        <h2>AI 모델</h2>
+        <p>
+          모든 분석을 이 컴퓨터의 모델로만 합니다: {settings.localModel} ({settings.localAvailable ? '사용 가능' : '연결 안 됨'})
+        </p>
+        <p>
+          <Link to="/logs">호출 기록 보기</Link>
+        </p>
+      </section>
+    );
+  }
+
   return (
     <section aria-label="모델 모드">
       <h2>모델 모드</h2>

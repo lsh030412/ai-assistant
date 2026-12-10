@@ -29,7 +29,9 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 		properties = { "app.llm.min-interval-ms=0", "app.llm.retry-backoff-ms=5", "app.ocr.retry-backoff-ms=5", "app.llm.max-attempts=3",
 				"app.understanding.cross-check=false", "app.gmail.poll-minutes=0", "app.alerts.scan-minutes=0",
-				"app.slack.input-channels=CINPUT", "app.slack.notify-channel=CNOTIFY", "app.slack.socket-enabled=false" })
+				"app.slack.input-channels=CINPUT", "app.slack.notify-channel=CNOTIFY", "app.slack.socket-enabled=false",
+				// 기존 테스트는 로그인 없이, 클라우드를 켠 상태로 본다. 메신저 버전의 기본값은 MessengerApiTests가 본다.
+				"app.auth.required=false", "app.llm.cloud-enabled=true", "app.chat.analyze-idle-seconds=0" })
 @Import(FakeLlmConfig.class)
 abstract class ApiTestSupport {
 

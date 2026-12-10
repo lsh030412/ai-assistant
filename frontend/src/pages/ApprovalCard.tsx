@@ -164,10 +164,6 @@ export default function ApprovalCard({ item, onDone }: Props) {
       )}
 
       {item.type === 'event' && (
-        <p className="hint">구글 캘린더가 연결돼 있으면 승인할 때 구글에도 올라갑니다.</p>
-      )}
-
-      {item.type === 'event' && (
         <div className="approval-fields">
           <label>
             일정

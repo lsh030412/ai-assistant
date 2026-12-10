@@ -21,6 +21,7 @@ public class UploadAdapter implements InputAdapter {
 		return switch (fileType) {
 			case KAKAO_TXT -> "kakao_txt";
 			case SLACK_MSG -> "slack";
+			case CHAT_MSG -> "messenger";
 			default -> "upload";
 		};
 	}
@@ -34,6 +35,7 @@ public class UploadAdapter implements InputAdapter {
 			case PDF -> readPdf(file);
 			case IMAGE -> readImage(file);
 			case SLACK_MSG -> readSlack(file);
+			case CHAT_MSG -> readChat(file);
 		};
 	}
 
@@ -87,6 +89,14 @@ public class UploadAdapter implements InputAdapter {
 		String first = body.lines().findFirst().orElse("").strip();
 		String title = first.isEmpty() ? file.filename() : first.length() > 40 ? first.substring(0, 40) + "…" : first;
 		return new ParsedInput("Slack: " + title, sender, at, text);
+	}
+
+	/** 서버가 만든 메신저 문서: 첫 줄이 "채팅방: 이름", 그다음은 카카오톡 내보내기와 같은 줄 모양. */
+	private ParsedInput readChat(InputFile file) throws InputReadException {
+		String text = TextDecoder.clean(TextDecoder.decode(file.content()));
+		String room = text.lines().findFirst().orElse("").replaceFirst("^채팅방: ", "").strip();
+		KakaoTxtParser.Result chat = KakaoTxtParser.parse(text);
+		return new ParsedInput("메신저: " + room, null, chat.lastMessageAt(), text);
 	}
 
 	private ParsedInput readCsv(InputFile file) throws InputReadException {

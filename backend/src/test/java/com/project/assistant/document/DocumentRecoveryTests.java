@@ -13,7 +13,8 @@ import org.springframework.context.annotation.Import;
 import com.project.assistant.FakeLlmConfig;
 
 /** 서버가 꺼져 읽기가 끝나지 않은 채 남은 문서는 다음 시작 때 다시 처리된다. */
-@SpringBootTest(properties = { "app.upload-dir=build/tmp/recovery-uploads", "app.llm.min-interval-ms=0" })
+@SpringBootTest(properties = { "app.upload-dir=build/tmp/recovery-uploads", "app.llm.min-interval-ms=0",
+		"app.llm.cloud-enabled=true" })
 @Import(FakeLlmConfig.class)
 class DocumentRecoveryTests {
 

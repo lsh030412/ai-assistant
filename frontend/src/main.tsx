@@ -4,12 +4,12 @@ import { BrowserRouter } from 'react-router';
 import './styles/tokens.css';
 import './styles/base.css';
 import './styles/shell.css';
-import App from './App';
+import AuthGate from './AuthGate';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
-      <App />
+      <AuthGate />
     </BrowserRouter>
   </StrictMode>,
 );

@@ -21,6 +21,7 @@ afterEach(() => {
 
 it.each([
   ['/', '오늘 할 일을 확인하고 있어요'],
+  ['/chat', '메신저'],
   ['/inbox', '받은 자료'],
   ['/approvals', '승인'],
   ['/ask', '물어보기'],
@@ -36,12 +37,12 @@ it.each([
   expect(screen.getByRole('heading', { level: 1, name: heading })).toBeTruthy();
 });
 
-it('왼쪽 메뉴는 일곱 개이고 지금 화면의 메뉴를 표시한다', () => {
+it('왼쪽 메뉴는 여덟 개이고 지금 화면의 메뉴를 표시한다', () => {
   vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
   renderAt('/agent');
   const links = within(screen.getByRole('navigation', { name: '주 메뉴' })).getAllByRole('link');
-  expect(links.map((link) => link.textContent)).toEqual(['홈', '받은 자료', '승인', '일정', '경비', '물어보기', '설정']);
-  expect(links[5].getAttribute('aria-current')).toBe('page');
+  expect(links.map((link) => link.textContent)).toEqual(['홈', '메신저', '받은 자료', '승인', '일정', '경비', '물어보기', '설정']);
+  expect(links[6].getAttribute('aria-current')).toBe('page');
 });
 
 it('발송 버튼이 없다', () => {

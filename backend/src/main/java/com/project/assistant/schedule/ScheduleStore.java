@@ -17,7 +17,7 @@ import com.project.assistant.common.Zones;
 public class ScheduleStore {
 
 	private static final String EVENTS = "SELECT e.id, e.title, e.start_at, e.end_at, e.all_day, e.location, e.note, "
-			+ "e.origin, e.evidence, e.source_document_id, e.google_event_id, e.dirty, e.deleted_at, "
+			+ "e.origin, e.evidence, e.source_document_id, e.google_event_id, e.dirty, e.deleted_at, e.shared, "
 			+ "a.status AS approval_status, a.id AS approval_id, EXISTS (SELECT 1 FROM calendar_writes w "
 			+ "JOIN approval_items p ON p.type = 'calendar' AND p.ref_id = w.id "
 			+ "WHERE w.event_id = e.id AND p.status = 'PENDING') AS pending_write "
@@ -29,24 +29,46 @@ public class ScheduleStore {
 
 	private final JdbcTemplate jdbc;
 
-	public ScheduleStore(JdbcTemplate jdbc) {
+	private final TaskOwners owners;
+
+	public ScheduleStore(JdbcTemplate jdbc, TaskOwners owners) {
+		this.owners = owners;
 		this.jdbc = jdbc;
 	}
 
 	// ---------------- 일정 ----------------
 
 	public Optional<EventRow> event(long id) {
-		return jdbc.query(EVENTS + " WHERE e.id = ?", this::eventRow, id).stream().findFirst();
+		return visible(jdbc.query(EVENTS + " WHERE e.id = ?", this::eventRow, id)).stream().findFirst();
 	}
 
 	/** 지우지 않은 것 전부(승인 대기 포함). 문서 상세용. */
 	public List<EventRow> eventsOf(long documentId) {
-		return jdbc.query(EVENTS + " WHERE e.source_document_id = ? AND e.deleted_at IS NULL ORDER BY e.start_at, e.id",
-				this::eventRow, documentId);
+		return visible(jdbc.query(
+				EVENTS + " WHERE e.source_document_id = ? AND e.deleted_at IS NULL ORDER BY e.start_at, e.id",
+				this::eventRow, documentId));
 	}
 
 	/** 등록된 일정. 시작 시각 순. */
 	public List<EventRow> registeredEvents() {
+		return visible(allRegisteredEvents());
+	}
+
+	/** 내 일정과 공유 일정만 남긴다. 내가 없는 대화방에서 나와 공유된 것은 근거 문장과 원문 번호를 뺀다. */
+	private List<EventRow> visible(List<EventRow> events) {
+		var others = owners.hiddenEvents();
+		var documents = owners.hiddenDocuments();
+		return events.stream()
+			.filter(e -> !others.contains(e.id()))
+			.map(e -> e.sourceDocumentId() == null || !documents.contains(e.sourceDocumentId()) ? e
+					: new EventRow(e.id(), e.title(), e.start(), e.end(), e.allDay(), e.location(), e.note(),
+							e.origin(), null, null, e.googleEventId(), e.dirty(), e.deleted(), e.pendingWrite(),
+							e.approvalStatus(), e.approvalId(), e.shared()))
+			.toList();
+	}
+
+	/** 보는 사람에 따라 빼지 않은 것. 알림 점검처럼 저장하는 곳에서 쓴다. */
+	public List<EventRow> allRegisteredEvents() {
 		return jdbc.query(EVENTS + " WHERE e.deleted_at IS NULL ORDER BY e.start_at, e.id", this::eventRow)
 			.stream()
 			.filter(EventRow::registered)
@@ -142,7 +164,7 @@ public class ScheduleStore {
 				rs.getString("evidence"), rs.getObject("source_document_id", Long.class),
 				rs.getString("google_event_id"), rs.getBoolean("dirty"), rs.getObject("deleted_at") != null,
 				rs.getBoolean("pending_write"), rs.getString("approval_status"),
-				rs.getObject("approval_id", Long.class));
+				rs.getObject("approval_id", Long.class), rs.getBoolean("shared"));
 	}
 
 	private TaskRow taskRow(ResultSet rs, int index) throws SQLException {

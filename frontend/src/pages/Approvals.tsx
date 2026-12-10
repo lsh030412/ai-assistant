@@ -11,7 +11,6 @@ const TABS = [
   { key: 'receipt', label: '영수증', types: ['receipt'] },
   { key: 'task', label: '할 일·일정', types: ['task', 'event'] },
   { key: 'category', label: '분류', types: ['category'] },
-  { key: 'calendar', label: '구글 캘린더', types: ['calendar'] },
 ] as const;
 
 type TabKey = (typeof TABS)[number]['key'];

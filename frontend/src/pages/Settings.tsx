@@ -1,15 +1,14 @@
 import { useEffect, useState } from 'react';
 import { getAutonomy, updateAutonomy, type AutonomyLevel, type AutonomySettings } from '../api/client';
 import { APPROVAL_TYPE_LABEL } from './approvalLabels';
-import CalendarSettings from './CalendarSettings';
 import GmailSettings from './GmailSettings';
-import SlackSettings from './SlackSettings';
+import UserSettings from './UserSettings';
 import ModelModeSettings from './ModelModeSettings';
 import './Settings.css';
 
-const KEYS = ['draft', 'receipt', 'task', 'event', 'category', 'googleCalendarWrite'] as const;
+const KEYS = ['draft', 'receipt', 'task', 'event', 'category'] as const;
 
-const KEY_LABEL = { ...APPROVAL_TYPE_LABEL, googleCalendarWrite: '구글 캘린더 쓰기 (.ics로 가져온 일정)' };
+const KEY_LABEL = APPROVAL_TYPE_LABEL;
 
 const LEVEL_LABEL: Record<AutonomyLevel, string> = {
   APPROVAL: '승인해야 실행',
@@ -79,10 +78,9 @@ export default function Settings() {
       {message && <p role="status">{message}</p>}
       {error && <p role="alert">{error}</p>}
       </section>
+      <UserSettings />
       <ModelModeSettings />
       <GmailSettings />
-      <SlackSettings />
-      <CalendarSettings />
     </>
   );
 }

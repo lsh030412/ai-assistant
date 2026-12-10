@@ -242,7 +242,7 @@ export default function Agent() {
               </ol>
               {plan.status === 'PLANNED' &&
                 plan.steps.some((step) => step.tool === 'createEvent' || step.tool === 'updateEvent') && (
-                  <p>날짜를 확인해 주세요. 구글 캘린더가 연결돼 있으면 실행할 때 구글에도 반영됩니다.</p>
+                  <p>날짜를 확인해 주세요.</p>
                 )}
               {plan.status === 'PLANNED' && (
                 <button type="button" disabled={busy} onClick={() => void approve(plan.id)}>
